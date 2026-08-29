@@ -412,7 +412,7 @@ All endpoints return responses in a consistent shape:
 | Method | Endpoint | Auth | Body | Response Type | Description |
 |--------|----------|------|------|---------------|-------------|
 | `POST` | `/api/query` | ✅ | `{ question, filters?: { documentId?, docType? } }` | SSE Stream | Full RAG pipeline with streamed answer |
-| `POST` | `/api/query/compare` | ✅ | `{ docIdA, docIdB, topic }` | JSON | Compare two documents on a topic |
+| `POST` | `/api/query/compare` | ✅ | `{ docIdA, docIdB, topic }` (also accepts `{ documentIds: [idA, docIdB], topic }`) | SSE Stream | Compare two documents on a topic |
 
 ### Alerts
 
@@ -830,29 +830,42 @@ NODE_ENV=production
 CLIENT_URL=https://yourdomain.com
 ```
 
-### Split hosting (managed platforms)
+### Split hosting (Vercel frontend + Render API)
 
-Deploying the API and the SPA separately — for example Render/Railway/Fly for the
-API and Vercel/Netlify for the front end — needs three changes, because the
-browser then treats the cookie as cross-site:
+This is the supported production layout. The SPA is a static Vite build on
+Vercel; the Express API, Agenda worker, and `/api/health` probe run as a
+Docker web service on Render. Cookies are cross-site, so they must be
+`SameSite=None; Secure`.
 
-**API service**
+**1. Render (API)** — after `render.yaml` is on `main`, open
+[Apply Blueprint](https://dashboard.render.com/blueprint/new?repo=https://github.com/AniketB26/What-I-Signed)
+and fill in the prompted secrets. Use Atlas for MongoDB (allow Render's outbound
+IPs, or `0.0.0.0/0` if you accept that trade-off). Set:
+
 ```env
 NODE_ENV=production
-CLIENT_URL=https://your-frontend.vercel.app
-COOKIE_SAMESITE=None          # required cross-site; forces Secure
-MONGODB_URI=<your Atlas SRV string>
-```
-Point the platform's health check at `/api/health`.
-
-**Front end** — build with the API origin baked in, since Vite inlines env vars
-at build time:
-```bash
-VITE_API_URL=https://your-api.onrender.com npm run build --workspace=client
+CLIENT_URL=https://<your-vercel-app>.vercel.app
+COOKIE_SAMESITE=None
+MONGODB_URI=<Atlas SRV string>
 ```
 
-Both origins must be served over HTTPS: `SameSite=None` requires `Secure`, and
-browsers reject a `Secure` cookie sent over plain HTTP.
+Health check path is `/api/health`. Copy the public `https://….onrender.com`
+URL.
+
+**2. Vercel (SPA)** — import `AniketB26/What-I-Signed`, leave the **Root
+Directory empty** (the repo-root `vercel.json` builds the `client` workspace).
+Add:
+
+```env
+VITE_API_URL=https://<your-api>.onrender.com
+```
+
+No trailing slash. Redeploy after the first Render URL is known. Then paste
+the Vercel origin into Render's `CLIENT_URL` (comma-separate preview origins
+if you need them) and redeploy the API.
+
+Both origins must be HTTPS. Point Atlas Network Access at Render, and create a
+Pinecone index named `wdis-documents` (768 dimensions, cosine).
 
 ### Pre-deploy checklist
 

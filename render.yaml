@@ -1,0 +1,39 @@
+# Render Blueprint — API only. The React client is deployed on Vercel.
+# Dashboard: https://dashboard.render.com/blueprint/new?repo=https://github.com/AniketB26/What-I-Signed
+services:
+  - type: web
+    name: what-i-signed-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: COOKIE_SAMESITE
+        value: None
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: PINECONE_INDEX
+        value: wdis-documents
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: CLIENT_URL
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: PINECONE_API_KEY
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
