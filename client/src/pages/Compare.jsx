@@ -1,28 +1,34 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useDocuments } from '../hooks/useDocuments';
 import { useCompareDocuments } from '../hooks/useQuery';
-import { FileText, ArrowLeftRight, Loader2, Eye, Download } from 'lucide-react';
+import { FileText, ArrowLeftRight, Eye } from 'lucide-react';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import EmptyState from '../components/ui/EmptyState';
+import StreamingAnswer from '../components/query/StreamingAnswer';
+
+const docId = (doc) => String(doc?._id || doc?.id || '');
 
 export default function Compare() {
-  const { data: documents, isLoading } = useDocuments();
+  const navigate = useNavigate();
+  const { data: documents, isLoading } = useDocuments({ limit: 50 });
   const [docIdA, setDocIdA] = useState('');
   const [docIdB, setDocIdB] = useState('');
   const [topic, setTopic] = useState('');
-  const { mutate: compare, data: result, isPending, reset } = useCompareDocuments();
+  const { compare, comparison, isStreaming, reset } = useCompareDocuments();
 
   const docList = documents?.data?.documents || documents?.documents || (Array.isArray(documents) ? documents : []);
-  const readyDocs = docList.filter(d => d.status === 'ready');
+  const readyDocs = docList.filter((d) => d.status === 'ready');
 
-  const selectedDocA = readyDocs.find(d => d._id === docIdA);
-  const selectedDocB = readyDocs.find(d => d._id === docIdB);
+  const selectedDocA = readyDocs.find((d) => docId(d) === docIdA);
+  const selectedDocB = readyDocs.find((d) => docId(d) === docIdB);
 
   const handleCompare = (e) => {
     e.preventDefault();
-    if (!docIdA || !docIdB || !topic.trim()) return;
-    compare({ docIdA, docIdB, topic });
+    if (!docIdA || !docIdB || !topic.trim() || isStreaming) return;
+    reset();
+    compare({ docIdA, docIdB, topic: topic.trim() });
   };
 
   return (
@@ -39,7 +45,6 @@ export default function Compare() {
       <Card hover={false} padding={false}>
         <form onSubmit={handleCompare} className="space-y-6 p-6 md:p-7">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Document A */}
             <div className="space-y-2">
               <label className="block text-sm font-medium text-warm-800">
                 Document A
@@ -50,15 +55,14 @@ export default function Compare() {
                 className="glass-input w-full rounded-xl px-4 py-3 text-sm text-warm-900 focus:outline-none cursor-pointer"
               >
                 <option value="">Select a document...</option>
-                {readyDocs.map(doc => (
-                  <option key={doc._id} value={doc._id} disabled={doc._id === docIdB}>
+                {readyDocs.map((doc) => (
+                  <option key={docId(doc)} value={docId(doc)} disabled={docId(doc) === docIdB}>
                     {doc.originalName}
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Document B */}
             <div className="space-y-2">
               <label className="block text-sm font-medium text-warm-800">
                 Document B
@@ -69,8 +73,8 @@ export default function Compare() {
                 className="glass-input w-full rounded-xl px-4 py-3 text-sm text-warm-900 focus:outline-none cursor-pointer"
               >
                 <option value="">Select a document...</option>
-                {readyDocs.map(doc => (
-                  <option key={doc._id} value={doc._id} disabled={doc._id === docIdA}>
+                {readyDocs.map((doc) => (
+                  <option key={docId(doc)} value={docId(doc)} disabled={docId(doc) === docIdA}>
                     {doc.originalName}
                   </option>
                 ))}
@@ -78,7 +82,6 @@ export default function Compare() {
             </div>
           </div>
 
-          {/* Comparison Topic */}
           <div className="space-y-2">
             <label className="block text-sm font-medium text-warm-800">
               What do you want to compare?
@@ -98,9 +101,9 @@ export default function Compare() {
             type="submit"
             variant="primary"
             size="lg"
-            loading={isPending}
-            disabled={!docIdA || !docIdB || !topic.trim() || isPending}
-            icon={isPending ? undefined : ArrowLeftRight}
+            loading={isStreaming}
+            disabled={!docIdA || !docIdB || topic.trim().length < 3 || isStreaming || isLoading}
+            icon={isStreaming ? undefined : ArrowLeftRight}
             className="w-full"
           >
             Compare Documents
@@ -108,23 +111,12 @@ export default function Compare() {
         </form>
       </Card>
 
-      {/* Results */}
-      {isPending && (
-        <Card hover={false}>
-          <div className="flex items-center justify-center py-12 space-x-3">
-            <Loader2 className="w-6 h-6 text-gold-600 animate-spin" />
-            <span className="text-mocha-700">Analyzing and comparing documents...</span>
-          </div>
-        </Card>
-      )}
-
-      {result?.data && (
+      {(isStreaming || comparison) && (
         <div className="space-y-5 animate-slideUp">
-          {/* Document headers */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {[selectedDocA, selectedDocB].filter(Boolean).map((doc, i) => (
               <div
-                key={doc._id}
+                key={docId(doc)}
                 className="glass-tile flex items-center justify-between gap-3 p-4"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -138,38 +130,22 @@ export default function Compare() {
                     {doc.originalName}
                   </span>
                 </div>
-                <div className="flex gap-2 flex-shrink-0">
-                  <button className="glass-chip flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-mocha-700 hover:text-warm-900">
-                    <Eye size={12} /> View
-                  </button>
-                  <button className="btn-primary-glass flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-all active:scale-[0.97]">
-                    <Download size={12} /> Download
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/documents/${docId(doc)}`)}
+                  className="glass-chip flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-mocha-700 hover:text-warm-900"
+                >
+                  <Eye size={12} /> View
+                </button>
               </div>
             ))}
           </div>
 
-          {/* Comparison Results */}
-          <Card hover={false} padding={false}>
-            <div className="flex items-center justify-between px-6 py-4 border-b border-white/45">
-              <h2 className="font-display text-lg font-semibold text-warm-900">
-                Key Differences &amp; Analysis
-              </h2>
-            </div>
-            <div className="p-6 space-y-4">
-              <h3 className="text-[11px] font-semibold tracking-[0.14em] uppercase text-gold-600">
-                Summary
-              </h3>
-              <div className="glass-well p-5 text-sm text-mocha-800 leading-relaxed whitespace-pre-wrap">
-                {result.data.comparison}
-              </div>
-            </div>
-          </Card>
+          <StreamingAnswer answer={comparison} isStreaming={isStreaming} title="Key Differences & Analysis" />
         </div>
       )}
 
-      {!isPending && !result && readyDocs.length < 2 && (
+      {!isStreaming && !comparison && readyDocs.length < 2 && (
         <EmptyState
           icon={FileText}
           title="Not enough documents"

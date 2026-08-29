@@ -2,7 +2,7 @@ import { generateSingleEmbedding } from '../services/ai/embedding.service.js';
 import { retrieveRelevantChunks } from '../services/rag/retriever.service.js';
 import { rerankChunks } from '../services/rag/reranker.service.js';
 import { streamAnswer } from '../services/rag/answerer.service.js';
-import { compareDocuments } from '../services/rag/comparator.service.js';
+import { streamCompareDocuments } from '../services/rag/comparator.service.js';
 import Document from '../models/Document.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import logger from '../utils/logger.js';
@@ -86,7 +86,6 @@ export const compareDocs = asyncHandler(async (req, res) => {
   const userId = req.user._id.toString();
   const { docIdA, docIdB, topic } = req.body;
 
-  // Verify ownership of both documents
   const [docA, docB] = await Promise.all([
     Document.findOne({ _id: docIdA, userId }).lean(),
     Document.findOne({ _id: docIdB, userId }).lean(),
@@ -100,18 +99,50 @@ export const compareDocs = asyncHandler(async (req, res) => {
     });
   }
 
-  const comparison = await compareDocuments(docIdA, docIdB, topic, userId);
+  if (docA.status !== 'ready' || docB.status !== 'ready') {
+    return res.status(400).json({
+      success: false,
+      data: null,
+      message: 'Both documents must finish processing before they can be compared',
+    });
+  }
 
-  logger.info('Document comparison complete', { userId, docIdA, docIdB, topic });
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
 
-  res.json({
-    success: true,
-    data: {
-      comparison,
+  const sendEvent = (event, data) => {
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+
+  try {
+    sendEvent('meta', {
       documentA: { id: docA._id, name: docA.originalName },
       documentB: { id: docB._id, name: docB.originalName },
       topic,
-    },
-    message: 'Comparison complete',
-  });
+    });
+    sendEvent('status', { step: 'retrieving', message: 'Reading both documents...' });
+
+    const comparisonStream = streamCompareDocuments(docIdA, docIdB, topic, userId, {
+      nameA: docA.originalName,
+      nameB: docB.originalName,
+    });
+
+    sendEvent('status', { step: 'generating', message: 'Comparing documents...' });
+
+    for await (const textChunk of comparisonStream) {
+      sendEvent('answer', { text: textChunk });
+    }
+
+    sendEvent('done', { topic });
+    logger.info('Document comparison complete', { userId, docIdA, docIdB, topic });
+  } catch (error) {
+    logger.error('Document comparison failed', { error: error.message, userId });
+    sendEvent('error', { message: 'An error occurred while comparing the documents.' });
+  }
+
+  res.end();
 });

@@ -1,7 +1,6 @@
 import axios from 'axios';
 import useAuthStore from '../store/authStore';
-// Use empty baseURL so requests go through Vite proxy in dev (/api/... → localhost:5000)
-const API_URL = import.meta.env.VITE_API_URL || '';
+import { API_URL, apiPath } from '../utils/apiBase';
 
 const api = axios.create({
   baseURL: API_URL,
@@ -60,7 +59,7 @@ api.interceptors.response.use(
 
       try {
         const response = await axios.post(
-          '/api/auth/refresh',
+          apiPath('/api/auth/refresh'),
           {},
           { withCredentials: true }
         );

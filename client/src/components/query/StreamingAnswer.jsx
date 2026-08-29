@@ -26,7 +26,7 @@ function parseMarkdown(text) {
   return html;
 }
 
-export default function StreamingAnswer({ answer, isStreaming }) {
+export default function StreamingAnswer({ answer, isStreaming, title = 'AI Answer' }) {
   const containerRef = useRef(null);
 
   useEffect(() => {
@@ -44,7 +44,7 @@ export default function StreamingAnswer({ answer, isStreaming }) {
         <div className="glass-soft !rounded-lg p-1.5">
           <Bot size={16} strokeWidth={1.8} className="text-gold-600" />
         </div>
-        <span className="text-sm font-medium text-warm-900">AI Answer</span>
+        <span className="text-sm font-medium text-warm-900">{title}</span>
         {isStreaming && (
           <div className="flex items-center gap-1.5 ml-auto">
             <Loader2 size={12} className="text-gold-600 animate-spin" />

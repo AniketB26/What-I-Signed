@@ -8,7 +8,7 @@ import { useState } from 'react';
 
 export default function Query() {
   const { answer, sources, isStreaming, sendQuery, reset } = useSendQuery();
-  const { data } = useDocuments();
+  const { data } = useDocuments({ limit: 50 });
   const [filters, setFilters] = useState({});
 
   const docList = data?.data?.documents || data?.documents || (Array.isArray(data) ? data : []);

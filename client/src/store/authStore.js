@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { apiPath } from '../utils/apiBase';
 
 const useAuthStore = create((set, get) => ({
   user: null,
@@ -30,7 +31,7 @@ const useAuthStore = create((set, get) => ({
   initialize: async () => {
     // Try to refresh the token on app startup (user might have a valid refresh cookie)
     try {
-      const response = await fetch('/api/auth/refresh', {
+      const response = await fetch(apiPath('/api/auth/refresh'), {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },

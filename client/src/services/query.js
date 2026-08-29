@@ -1,15 +1,13 @@
 import api from './api';
 import useAuthStore from '../store/authStore';
-
-// Use empty base so requests go through Vite proxy
-const API_URL = import.meta.env.VITE_API_URL || '';
+import { apiPath } from '../utils/apiBase';
 
 /**
  * Try to refresh the access token. Returns the new token or null.
  */
 async function tryRefreshToken() {
   try {
-    const response = await fetch('/api/auth/refresh', {
+    const response = await fetch(apiPath('/api/auth/refresh'), {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -30,37 +28,84 @@ async function tryRefreshToken() {
   return null;
 }
 
-export const queryService = {
-  sendQuery: async (question, filters = {}, onChunk, onSources, onDone, onError) => {
-    let token = useAuthStore.getState().accessToken;
+async function authorizedPost(path, body) {
+  const doFetch = (authToken) =>
+    fetch(apiPath(path), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      credentials: 'include',
+      body: JSON.stringify(body),
+    });
 
-    const doFetch = async (authToken) => {
-      const response = await fetch(`${API_URL}/api/query`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
-        },
-        credentials: 'include',
-        body: JSON.stringify({ question, ...filters }),
-      });
-      return response;
-    };
+  let response = await doFetch(useAuthStore.getState().accessToken);
 
-    try {
-      let response = await doFetch(token);
+  if (response.status === 401) {
+    const newToken = await tryRefreshToken();
+    if (!newToken) {
+      useAuthStore.getState().logout();
+      return { error: 'Session expired. Please log in again.' };
+    }
+    response = await doFetch(newToken);
+  }
 
-      // If 401, try refreshing the token once
-      if (response.status === 401) {
-        const newToken = await tryRefreshToken();
-        if (newToken) {
-          token = newToken;
-          response = await doFetch(newToken);
-        } else {
-          useAuthStore.getState().logout();
-          onError?.('Session expired. Please log in again.');
+  return { response };
+}
+
+async function readSseStream(response, { onEvent, onDone, onError }) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+
+    let currentEvent = 'message';
+    for (const line of lines) {
+      if (line.startsWith('event: ')) {
+        currentEvent = line.slice(7).trim();
+      } else if (line.startsWith('data: ')) {
+        const data = line.slice(6).trim();
+        if (data === '[DONE]') {
+          onDone?.();
           return;
         }
+        try {
+          const parsed = JSON.parse(data);
+          if (currentEvent === 'error') {
+            onError?.(parsed.message || 'Unknown error');
+            return;
+          }
+          if (currentEvent === 'done') {
+            onDone?.(parsed);
+            return;
+          }
+          onEvent?.(currentEvent, parsed);
+        } catch {
+          if (currentEvent === 'answer') onEvent?.('answer', { text: data });
+        }
+        currentEvent = 'message';
+      }
+    }
+  }
+
+  onDone?.();
+}
+
+export const queryService = {
+  sendQuery: async (question, filters = {}, onChunk, onSources, onDone, onError) => {
+    try {
+      const { response, error } = await authorizedPost('/api/query', { question, ...filters });
+      if (error) {
+        onError?.(error);
+        return;
       }
 
       if (!response.ok) {
@@ -68,76 +113,63 @@ export const queryService = {
         throw new Error(errorData.message || 'Query failed');
       }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        let currentEvent = 'message';
-        for (const line of lines) {
-          if (line.startsWith('event: ')) {
-            currentEvent = line.slice(7).trim();
-          } else if (line.startsWith('data: ')) {
-            const data = line.slice(6).trim();
-            if (data === '[DONE]') {
-              onDone?.();
-              return;
-            }
-            try {
-              const parsed = JSON.parse(data);
-
-              switch (currentEvent) {
-                case 'answer':
-                  onChunk?.(parsed.text || '');
-                  break;
-                case 'sources':
-                  onSources?.(parsed.sources || []);
-                  break;
-                case 'error':
-                  onError?.(parsed.message || 'Unknown error');
-                  break;
-                case 'done':
-                  onDone?.();
-                  return;
-                case 'status':
-                  // Status updates (embedding, retrieving, analyzing, generating)
-                  break;
-                default:
-                  if (parsed.type === 'chunk' || parsed.token) {
-                    onChunk?.(parsed.token || parsed.content || '');
-                  } else if (parsed.type === 'sources' || parsed.sources) {
-                    onSources?.(parsed.sources || []);
-                  }
-                  break;
+      await readSseStream(response, {
+        onEvent: (event, parsed) => {
+          switch (event) {
+            case 'answer':
+              onChunk?.(parsed.text || '');
+              break;
+            case 'sources':
+              onSources?.(parsed.sources || []);
+              break;
+            default:
+              if (parsed.type === 'chunk' || parsed.token) {
+                onChunk?.(parsed.token || parsed.content || '');
+              } else if (parsed.type === 'sources' || parsed.sources) {
+                onSources?.(parsed.sources || []);
               }
-            } catch {
-              onChunk?.(data);
-            }
-            currentEvent = 'message';
+              break;
           }
-        }
-      }
-
-      onDone?.();
+        },
+        onDone,
+        onError,
+      });
     } catch (error) {
       onError?.(error.message);
       throw error;
     }
   },
 
-  compareDocuments: async (docIdA, docIdB, topic) => {
-    const response = await api.post('/api/query/compare', {
-      documentIds: [docIdA, docIdB],
-      topic,
-    });
-    return response.data;
+  compareDocuments: async (docIdA, docIdB, topic, { onChunk, onMeta, onDone, onError } = {}) => {
+    try {
+      const { response, error } = await authorizedPost('/api/query/compare', {
+        docIdA,
+        docIdB,
+        topic,
+      });
+      if (error) {
+        onError?.(error);
+        return;
+      }
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        const details = errorData.errors?.map((e) => e.message).join(', ');
+        throw new Error(details || errorData.message || 'Comparison failed');
+      }
+
+      await readSseStream(response, {
+        onEvent: (event, parsed) => {
+          if (event === 'meta') onMeta?.(parsed);
+          if (event === 'answer') onChunk?.(parsed.text || '');
+        },
+        onDone,
+        onError,
+      });
+    } catch (error) {
+      onError?.(error.message);
+      throw error;
+    }
   },
 
   getQueryHistory: async () => {

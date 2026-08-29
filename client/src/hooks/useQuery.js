@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { queryService } from '../services/query';
 import toast from 'react-hot-toast';
 
@@ -66,11 +66,38 @@ export function useSendQuery() {
 }
 
 export function useCompareDocuments() {
-  return useMutation({
-    mutationFn: ({ docIdA, docIdB, topic }) =>
-      queryService.compareDocuments(docIdA, docIdB, topic),
-    onError: (error) => {
-      toast.error(error.response?.data?.message || 'Comparison failed');
-    },
-  });
+  const [comparison, setComparison] = useState('');
+  const [meta, setMeta] = useState(null);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [error, setError] = useState(null);
+
+  const reset = useCallback(() => {
+    setComparison('');
+    setMeta(null);
+    setError(null);
+  }, []);
+
+  const compare = useCallback(async ({ docIdA, docIdB, topic }) => {
+    reset();
+    setIsStreaming(true);
+
+    try {
+      await queryService.compareDocuments(docIdA, docIdB, topic, {
+        onChunk: (chunk) => setComparison((prev) => prev + chunk),
+        onMeta: (data) => setMeta(data),
+        onDone: () => setIsStreaming(false),
+        onError: (errorMsg) => {
+          setError(errorMsg);
+          setIsStreaming(false);
+          toast.error(errorMsg || 'Comparison failed');
+        },
+      });
+    } catch (err) {
+      setError(err.message);
+      setIsStreaming(false);
+      toast.error(err.message || 'Comparison failed');
+    }
+  }, [reset]);
+
+  return { comparison, meta, isStreaming, error, compare, reset };
 }

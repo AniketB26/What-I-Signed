@@ -1,13 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import useAuthStore from '../store/authStore';
 import { documentService } from '../services/documents';
-
-// Empty by default so the SSE stream is same-origin and rides the same proxy
-// as every other call — Vite's in dev, nginx's in Docker. Hardcoding
-// localhost:5000 here breaks any deployment where the API isn't on that exact
-// host port, which silently freezes the progress bar at its initial 10%.
-// Must stay in sync with services/api.js.
-const API_URL = import.meta.env.VITE_API_URL || '';
+import { apiPath } from '../utils/apiBase';
 
 const POLL_INTERVAL_MS = 3000;
 const TERMINAL = new Set(['ready', 'failed']);
@@ -81,8 +75,8 @@ export function useDocumentStatus(documentId, onReady) {
 
     // EventSource cannot set headers, so the token rides as a query param.
     if (token) {
-      const url = `${API_URL}/api/documents/${documentId}/status?token=${encodeURIComponent(token)}`;
-      const eventSource = new EventSource(url);
+      const url = apiPath(`/api/documents/${documentId}/status?token=${encodeURIComponent(token)}`);
+      const eventSource = new EventSource(url, { withCredentials: true });
       eventSourceRef.current = eventSource;
 
       eventSource.onmessage = (event) => {
