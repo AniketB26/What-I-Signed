@@ -93,6 +93,17 @@ test('BM25 boosts adjacent phrases and exact identifiers without matching numeri
   assert.equal(exact[0].score, 1.1 * Math.log(2));
 });
 
+test('BM25 preserves nested subsection IDs and excludes shorter sibling subsections', () => {
+  assert.deepEqual(tokenize('§14.2(a), §3(b), and §14.2(a)(i)'), ['14.2(a)', '3(b)', '14.2(a)(i)']);
+  const results = scoreChunksBM25('14.2(a)', [
+    chunk('sibling', '14.2(b) Notice'),
+    chunk('exact', '14.2(a) Written notice requires prior approval from both parties.'),
+    chunk('nested', '14.2(a)(i) Written notice.'),
+    chunk('parent', '14.2 Notice'),
+  ]);
+  assert.deepEqual(results.map(({ pineconeId }) => pineconeId), ['exact']);
+});
+
 test('BM25 scores titles, favors shorter matches, and omits non-matches and empty inputs', () => {
   const corpus = [
     chunk('long', 'indemnity notice term payment liability'),

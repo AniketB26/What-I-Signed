@@ -3,8 +3,8 @@ import Chunk from '../../models/Chunk.js';
 const STOP_WORDS = new Set(
   'a an and are as at be been but by do does for from had has have how i in is it its me my of on or our that the their them there these they this to was were what when where which who will with would you your'.split(' ')
 );
-const TOKEN_PATTERN = /(?:\p{Sc}\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:,\d{3})*(?:\.\d+)?%|\d+(?:\.[\p{L}\p{N}]+)+|[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*)/gu;
-const IDENTIFIER_PATTERN = /^(?:\p{Sc}|\d+(?:[.%]|,\d{3}))/u;
+const TOKEN_PATTERN = /(?:\p{Sc}\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:,\d{3})*(?:\.\d+)?%|\d+(?:\.[\p{L}\p{N}]+)*(?:\([a-z0-9]+\))+|\d+(?:\.[\p{L}\p{N}]+)+|[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*)/gu;
+const IDENTIFIER_PATTERN = /^(?:\p{Sc}|\d+(?:[.%(]|,\d{3}))/u;
 
 const rawTokens = (text) => (text ?? '')
   .toLowerCase()
