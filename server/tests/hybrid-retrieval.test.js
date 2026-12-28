@@ -113,7 +113,16 @@ test('BM25 matches equivalent whole currency amounts in either direction', () =>
     const ids = scoreChunksBM25(query, corpus).map(({ pineconeId }) => pineconeId);
     assert.deepEqual(ids.sort(), ['decimal', 'whole']);
   }
-  assert.deepEqual(tokenize('1500.00 $1500.50 14.0(a)'), ['1500', '$1500.50', '14.0(a)']);
+  assert.deepEqual(tokenize('1500.00 $1500.50 14.0(a)'), ['1500.00', '$1500.50', '14.0(a)']);
+});
+
+test('BM25 keeps dotted section numbers distinct from plain numbers', () => {
+  const corpus = [
+    chunk('days', 'Notice is due within 14 days.'),
+    chunk('section', 'Section 14.0 applies to written notices.'),
+  ];
+  assert.deepEqual(scoreChunksBM25('14.0', corpus).map(({ pineconeId }) => pineconeId), ['section']);
+  assert.deepEqual(scoreChunksBM25('14', corpus).map(({ pineconeId }) => pineconeId), ['days']);
 });
 
 test('BM25 preserves nested subsection IDs and excludes shorter sibling subsections', () => {
