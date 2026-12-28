@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId } from 'react';
 import { X } from 'lucide-react';
 
 export default function Modal({ isOpen, onClose, title, children, size = 'md' }) {
-  const overlayRef = useRef(null);
+  const titleId = useId();
 
   useEffect(() => {
     if (isOpen) {
@@ -36,38 +36,36 @@ export default function Modal({ isOpen, onClose, title, children, size = 'md' })
 
   return (
     <div
-      ref={overlayRef}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fadeIn"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-ink-900/45 p-4 animate-fadeIn"
       onClick={(e) => {
-        if (e.target === overlayRef.current) onClose();
+        if (e.target === e.currentTarget) onClose();
       }}
     >
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-mocha-900/35 backdrop-blur-md" />
-
-      {/* Modal */}
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
         className={`
-          glass-strong relative w-full ${sizes[size]}
-          rounded-2xl animate-scaleIn overflow-hidden
+          broadsheet-card relative w-full ${sizes[size]}
+          animate-scaleIn overflow-hidden shadow-ink
         `}
       >
-        {/* Header */}
         {title && (
-          <div className="flex items-center justify-between px-6 py-4 border-b border-white/45">
-            <h2 className="font-display text-lg font-semibold text-warm-900">
+          <div className="double-rule-bottom flex items-center justify-between gap-4 px-6 py-4">
+            <h2 id={titleId} className="font-display text-xl font-bold text-ink-900">
               {title}
             </h2>
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-mocha-600 hover:text-warm-900 hover:bg-white/50 transition-all"
+              type="button"
+              aria-label="Close dialog"
+              className="border border-ink-900 p-1.5 text-ink-900 transition-colors hover:bg-paper-200"
             >
               <X size={18} />
             </button>
           </div>
         )}
 
-        {/* Body */}
         <div className="px-6 py-5 max-h-[70vh] overflow-y-auto scrollbar-thin">
           {children}
         </div>

@@ -7,12 +7,12 @@ export const alertService = {
   },
 
   dismissAlert: async (id) => {
-    const response = await api.patch(`/api/alerts/${id}/dismiss`);
+    const response = await api.put(`/api/alerts/${id}/dismiss`);
     return response.data;
   },
 
   snoozeAlert: async (id, days) => {
-    const response = await api.patch(`/api/alerts/${id}/snooze`, { days });
+    const response = await api.put(`/api/alerts/${id}/snooze`, { snoozeDays: days });
     return response.data;
   },
 };

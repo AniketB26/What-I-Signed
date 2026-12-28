@@ -6,8 +6,7 @@ import { z } from 'zod';
 import { Mail, Lock, User, ArrowRight } from 'lucide-react';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
-import VaultBackdrop from '../components/layout/VaultBackdrop';
-import VaultMark from '../components/layout/VaultMark';
+import SubscriberDesk from '../components/layout/SubscriberDesk';
 import { authService } from '../services/auth';
 import useAuthStore from '../store/authStore';
 import toast from 'react-hot-toast';
@@ -54,89 +53,60 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 relative">
-      <VaultBackdrop />
+    <SubscriberDesk
+      edition="Subscriber Desk / Press Pass"
+      title="Create your account"
+      description="Start your personal agreement archive."
+      alternate={<>Already have a press pass?{' '}<Link to="/login" className="font-semibold text-press-700 underline underline-offset-2">Sign in</Link></>}
+    >
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <Input
+          label="Full Name"
+          type="text"
+          icon={User}
+          placeholder="John Doe"
+          error={errors.name?.message}
+          {...register('name')}
+        />
 
-      <div className="w-full max-w-md relative z-10 animate-slideUp">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <VaultMark size={58} className="mb-4" />
-          <h1 className="font-display text-3xl font-semibold text-warm-900 mb-1.5">
-            What I Signed
-          </h1>
-          <p className="text-[11px] tracking-[0.16em] uppercase text-mocha-600">
-            Your personal agreement vault
-          </p>
-        </div>
+        <Input
+          label="Email"
+          type="email"
+          icon={Mail}
+          placeholder="you@example.com"
+          error={errors.email?.message}
+          {...register('email')}
+        />
 
-        {/* Form Card */}
-        <div className="glass-strong rounded-2xl p-8">
-          <h2 className="font-display text-xl font-semibold text-warm-900 mb-1">
-            Create your account
-          </h2>
-          <p className="text-sm text-mocha-700 mb-6">Start securing your agreements</p>
+        <Input
+          label="Password"
+          type="password"
+          icon={Lock}
+          placeholder="••••••••"
+          error={errors.password?.message}
+          {...register('password')}
+        />
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <Input
-              label="Full Name"
-              type="text"
-              icon={User}
-              placeholder="John Doe"
-              error={errors.name?.message}
-              {...register('name')}
-            />
+        <Input
+          label="Confirm Password"
+          type="password"
+          icon={Lock}
+          placeholder="••••••••"
+          error={errors.confirmPassword?.message}
+          {...register('confirmPassword')}
+        />
 
-            <Input
-              label="Email"
-              type="email"
-              icon={Mail}
-              placeholder="you@example.com"
-              error={errors.email?.message}
-              {...register('email')}
-            />
-
-            <Input
-              label="Password"
-              type="password"
-              icon={Lock}
-              placeholder="••••••••"
-              error={errors.password?.message}
-              {...register('password')}
-            />
-
-            <Input
-              label="Confirm Password"
-              type="password"
-              icon={Lock}
-              placeholder="••••••••"
-              error={errors.confirmPassword?.message}
-              {...register('confirmPassword')}
-            />
-
-            <Button
-              type="submit"
-              loading={isLoading}
-              className="w-full mt-2"
-              size="lg"
-            >
-              <ArrowRight size={18} />
-              Create Account
-            </Button>
-          </form>
-
-          <div className="mt-6 text-center">
-            <p className="text-sm text-mocha-700">
-              Already have an account?{' '}
-              <Link
-                to="/login"
-                className="text-gold-700 hover:text-gold-800 font-medium underline underline-offset-2 transition-colors"
-              >
-                Sign in
-              </Link>
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
+        <Button
+          type="submit"
+          variant="press"
+          icon={ArrowRight}
+          loading={isLoading}
+          className="w-full mt-2"
+          size="lg"
+        >
+          Create Account
+        </Button>
+      </form>
+    </SubscriberDesk>
   );
 }

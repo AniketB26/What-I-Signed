@@ -1,22 +1,22 @@
 export default function Skeleton({ className = '', variant = 'text' }) {
   const base =
-    'bg-gradient-to-r from-white/35 via-white/70 to-white/35 bg-[length:200%_100%] animate-shimmer rounded-lg';
+    'animate-shimmer rounded-none border border-paper-400 bg-gradient-to-r from-paper-300 via-paper-100 to-paper-300 bg-[length:200%_100%]';
 
   const variants = {
     text: `h-4 w-full ${base}`,
     title: `h-6 w-3/4 ${base}`,
-    card: `h-48 w-full ${base} rounded-2xl`,
-    avatar: `h-10 w-10 ${base} rounded-full`,
-    badge: `h-6 w-20 ${base} rounded-full`,
-    button: `h-10 w-24 ${base} rounded-xl`,
+    card: `h-48 w-full ${base}`,
+    avatar: `h-10 w-10 ${base}`,
+    badge: `h-6 w-20 ${base}`,
+    button: `h-10 w-24 ${base}`,
   };
 
-  return <div className={`${variants[variant] || variants.text} ${className}`} />;
+  return <div aria-hidden="true" className={`${variants[variant] || variants.text} ${className}`} />;
 }
 
 export function SkeletonCard() {
   return (
-    <div className="glass-tile p-5 space-y-4">
+    <div className="broadsheet-card space-y-4 p-5">
       <div className="flex items-center justify-between">
         <Skeleton variant="title" className="w-2/3" />
         <Skeleton variant="badge" />
@@ -37,7 +37,7 @@ export function SkeletonList({ count = 3 }) {
   return (
     <div className="space-y-4">
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="glass-tile p-5 flex items-center gap-4">
+        <div key={i} className="broadsheet-card flex items-center gap-4 p-5">
           <Skeleton variant="avatar" />
           <div className="flex-1 space-y-2">
             <Skeleton variant="text" className="w-1/3" />
