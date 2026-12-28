@@ -9,7 +9,8 @@ const WHOLE_AMOUNT_PATTERN = /^(\p{Sc}?\d+)\.0+$/u;
 
 const rawTokens = (text) => ((text ?? '')
   .toLowerCase()
-  .replace(/[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]/g, '-')
+  .replace(/[\u2014\u2015]/g, ' ')
+  .replace(/[\u2010-\u2013\u2212\ufe58\ufe63\uff0d]/g, '-')
   .replace(/\b\d{1,3}(?:,\d{3})+(?!\d|,\d)/g, (number) => number.replaceAll(',', ''))
   .match(TOKEN_PATTERN) ?? [])
   .map((token) => token.replace(WHOLE_AMOUNT_PATTERN, '$1'));

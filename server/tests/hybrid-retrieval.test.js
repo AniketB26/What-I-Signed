@@ -68,11 +68,21 @@ test('BM25 matches grouped currency and Unicode dashes in both query and text', 
     ['$1,500.00', 'fee'],
     ['$1500000.00', 'bigger'],
     ['non-compete', 'restriction'],
-    ['non—compete', 'restriction'],
   ]) {
     assert.deepEqual(scoreChunksBM25(query, corpus).map(({ pineconeId }) => pineconeId), [expected]);
   }
   assert.deepEqual(tokenize('1, 500'), ['1', '500']);
+});
+
+test('BM25 separates em dashes and horizontal bars but preserves en-dash compounds', () => {
+  const corpus = [
+    chunk('em', 'Notice—termination requires consent'),
+    chunk('bar', 'Notice―termination requires consent'),
+    chunk('compound', 'There is a non–compete clause.'),
+  ];
+  assert.deepEqual(scoreChunksBM25('termination', corpus).map(({ pineconeId }) => pineconeId), ['em', 'bar']);
+  assert.deepEqual(scoreChunksBM25('non-compete', corpus).map(({ pineconeId }) => pineconeId), ['compound']);
+  assert.deepEqual(scoreChunksBM25('non—compete', corpus), []);
 });
 
 test('BM25 boosts adjacent phrases and exact identifiers without matching numeric prefixes', () => {
