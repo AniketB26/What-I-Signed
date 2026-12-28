@@ -265,17 +265,15 @@ When a user asks a question, the app executes a **4-stage Retrieval-Augmented Ge
 ![RAG Query Pipeline](docs/diagrams/rag_query_pipeline.png)
 
 ### Stage 1: Embed Query
-- **Model:** Gemini `embedding-001`
-- **Dimensions:** 768
-- The user's question is converted into a dense vector representation
-- Same model used for document chunks ensures alignment in vector space
+- **Model:** Gemini `gemini-embedding-001`
+- **Dimensions:** 768, L2-normalized
+- Questions use `RETRIEVAL_QUERY` and newly processed chunks use `RETRIEVAL_DOCUMENT`. Existing vectors remain searchable in the same cosine index; they are not automatically regenerated.
 
 ### Stage 2: Retrieve Relevant Chunks
-- **Database:** Pinecone
-- **Top-K:** 10 vectors
-- **Filters:** Always filtered by `userId` (data isolation). Optional: `documentId` (single-doc query), `docType` (category filter)
-- After Pinecone returns matches with metadata, chunks are **enriched** from MongoDB to get full text (Pinecone metadata stores only first 1000 chars)
-- Returns: `[{ id, score, text, metadata: { docName, pageNumber, documentId, ... } }]`
+- Searches Pinecone for semantic matches and scores MongoDB chunks and document names with BM25 in parallel. Keyword scoring preserves legal terms such as `non-compete`, exact section numbers, and amounts.
+- Both searches are scoped by `userId` and honor optional `documentId` and `docType` filters. BM25 computes statistics across that scoped corpus so a native text prefilter cannot drop exact legal tokens.
+- Weighted reciprocal rank fusion (60% semantic, 40% keyword) combines up to 20 candidates per branch into 10 deduplicated matches. Its rank constant is set to the shortlist size so strong keyword-only hits can compete with semantic-only hits. If one branch fails, retrieval uses the other.
+- Semantic-only matches are enriched from MongoDB for full text when available. Results carry `retrievalSources` indicating which branches found each chunk.
 
 ### Stage 3: Rerank with LLM
 - **Method:** LLM-based reranking (no external reranking API needed)
@@ -283,7 +281,7 @@ When a user asks a question, the app executes a **4-stage Retrieval-Augmented Ge
 - LLM scores each chunk 0–10 for relevance to the query
 - **Filters:** Keep only chunks with score ≥ 5
 - **Limit:** Top 5 highest-scoring chunks
-- **Fallback:** If LLM reranking fails (rate limit, parse error), returns original Pinecone order (top 5)
+- **Fallback:** If LLM reranking fails (rate limit, parse error), returns the first five chunks in retrieval order.
 
 ### Stage 4: Stream Answer
 - **Primary LLM:** Gemini 2.5 Flash (temperature: 0.3)
@@ -321,7 +319,7 @@ event: answer
 data: {"text":"your monthly in-hand salary is..."}
 
 event: sources
-data: {"sources":[{"documentName":"Offer_Letter.docx","documentId":"...","page":2,"relevance":0.95,"excerpt":"...first 200 chars..."}]}
+data: {"sources":[{"documentName":"Offer_Letter.docx","documentId":"...","page":2,"relevance":0.95,"retrievalSources":["semantic","keyword"],"excerpt":"...first 200 chars..."}]}
 
 event: done
 data: {"chunksUsed":3}

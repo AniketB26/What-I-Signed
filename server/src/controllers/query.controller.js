@@ -31,11 +31,11 @@ export const queryDocuments = asyncHandler(async (req, res) => {
   try {
     // Step 1: Embed the question
     sendEvent('status', { step: 'embedding', message: 'Understanding your question...' });
-    const queryEmbedding = await generateSingleEmbedding(question);
+    const queryEmbedding = generateSingleEmbedding(question);
 
     // Step 2: Retrieve relevant chunks
     sendEvent('status', { step: 'retrieving', message: 'Searching your documents...' });
-    const chunks = await retrieveRelevantChunks(queryEmbedding, userId, filters, 10);
+    const chunks = await retrieveRelevantChunks(queryEmbedding, userId, filters, 10, { queryText: question });
 
     if (chunks.length === 0) {
       sendEvent('answer', { text: 'I could not find any relevant information in your documents to answer this question.' });
@@ -62,6 +62,7 @@ export const queryDocuments = asyncHandler(async (req, res) => {
       documentId: c.metadata?.documentId || null,
       page: c.metadata?.pageNumber,
       relevance: c.relevanceScore,
+      retrievalSources: c.retrievalSources || ['semantic'],
       excerpt: c.text ? c.text.substring(0, 200) : '',
     }));
 

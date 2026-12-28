@@ -69,7 +69,7 @@ export const rerankChunks = async (query, chunks) => {
     return ranked;
   } catch (error) {
     logger.error('Reranking failed, returning original order', { error: error.message });
-    // Fallback: return top 5 by original vector similarity score
+    // Fallback: keep the original retrieval order.
     return chunks.slice(0, 5);
   }
 };
