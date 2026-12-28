@@ -1,6 +1,6 @@
 import axios from 'axios';
 import useAuthStore from '../store/authStore';
-import { API_URL, apiPath } from '../utils/apiBase';
+import { API_URL } from '../utils/apiBase';
 
 const api = axios.create({
   baseURL: API_URL,
@@ -13,7 +13,8 @@ const api = axios.create({
 // Request interceptor — attach access token
 api.interceptors.request.use(
   (config) => {
-    const token = useAuthStore.getState().accessToken;
+    const { accessToken: token, sessionVersion } = useAuthStore.getState();
+    config.sessionVersion = sessionVersion;
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -23,58 +24,26 @@ api.interceptors.request.use(
 );
 
 // Response interceptor — handle 401 with token refresh
-let isRefreshing = false;
-let failedQueue = [];
-
-const processQueue = (error, token = null) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else {
-      prom.resolve(token);
-    }
-  });
-  failedQueue = [];
-};
-
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then((token) => {
-            originalRequest.headers.Authorization = `Bearer ${token}`;
-            return api(originalRequest);
-          })
-          .catch((err) => Promise.reject(err));
-      }
-
+    const { accessToken, isAuthenticated, refresh, sessionVersion } = useAuthStore.getState();
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !originalRequest.url?.startsWith('/api/auth/') &&
+      isAuthenticated &&
+      originalRequest.sessionVersion === sessionVersion
+    ) {
       originalRequest._retry = true;
-      isRefreshing = true;
-
-      try {
-        const response = await axios.post(
-          apiPath('/api/auth/refresh'),
-          {},
-          { withCredentials: true }
-        );
-
-        const { accessToken } = response.data.data;
-        useAuthStore.getState().setAccessToken(accessToken);
-        processQueue(null, accessToken);
-        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+      const token = originalRequest.headers.Authorization === `Bearer ${accessToken}`
+        ? await refresh()
+        : accessToken;
+      if (token && useAuthStore.getState().sessionVersion === sessionVersion) {
         return api(originalRequest);
-      } catch (refreshError) {
-        processQueue(refreshError, null);
-        useAuthStore.getState().logout();
-        return Promise.reject(refreshError);
-      } finally {
-        isRefreshing = false;
       }
     }
 

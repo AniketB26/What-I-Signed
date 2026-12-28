@@ -45,10 +45,10 @@ ${contextB || 'No relevant excerpts found for this topic.'}`,
 };
 
 const retrieveCompareChunks = async (docIdA, docIdB, topic, userId) => {
-  const topicEmbedding = await generateSingleEmbedding(topic);
+  const topicEmbedding = generateSingleEmbedding(topic);
   const [chunksA, chunksB] = await Promise.all([
-    retrieveRelevantChunks(topicEmbedding, userId, { documentId: docIdA }, 8),
-    retrieveRelevantChunks(topicEmbedding, userId, { documentId: docIdB }, 8),
+    retrieveRelevantChunks(topicEmbedding, userId, { documentId: docIdA }, 8, { queryText: topic }),
+    retrieveRelevantChunks(topicEmbedding, userId, { documentId: docIdB }, 8, { queryText: topic }),
   ]);
   return { chunksA, chunksB };
 };

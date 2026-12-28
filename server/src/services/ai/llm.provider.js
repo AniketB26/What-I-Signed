@@ -4,7 +4,15 @@ import logger from '../../utils/logger.js';
 
 // --- Provider initialization ---
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+let groq;
+
+const getGroq = () => {
+  if (groq) return groq;
+  const apiKey = process.env.GROQ_API_KEY?.trim();
+  if (!apiKey) throw new Error('GROQ_API_KEY is not configured');
+  groq = new Groq({ apiKey });
+  return groq;
+};
 
 const GEMINI_MODEL = 'gemini-2.5-flash';
 const GROQ_MODEL = 'llama-3.3-70b-versatile';
@@ -86,7 +94,7 @@ export const generateText = async (systemPrompt, userPrompt, options = {}) => {
  * @returns {Promise<string>}
  */
 const generateTextGroq = async (systemPrompt, userPrompt, temperature, maxTokens) => {
-  const completion = await groq.chat.completions.create({
+  const completion = await getGroq().chat.completions.create({
     model: GROQ_MODEL,
     messages: [
       { role: 'system', content: systemPrompt },
@@ -175,7 +183,7 @@ export async function* streamText(systemPrompt, userPrompt, options = {}) {
  * @returns {AsyncGenerator<string>}
  */
 async function* streamTextGroq(systemPrompt, userPrompt, temperature, maxTokens) {
-  const stream = await groq.chat.completions.create({
+  const stream = await getGroq().chat.completions.create({
     model: GROQ_MODEL,
     messages: [
       { role: 'system', content: systemPrompt },

@@ -1,58 +1,70 @@
 import { queryVectors } from '../vector/pinecone.service.js';
 import Chunk from '../../models/Chunk.js';
 import logger from '../../utils/logger.js';
+import { searchKeywordChunks } from './keyword.service.js';
+import { reciprocalRankFusion } from './fusion.service.js';
 
-/**
- * Retrieve relevant chunks by querying Pinecone and enriching with full text from MongoDB.
- * @param {number[]} queryEmbedding - Query embedding vector
- * @param {string} userId - User ID for filtering
- * @param {{ documentId?: string, docType?: string }} [filters={}] - Optional filters
- * @param {number} [topK=10] - Number of top results
- * @returns {Promise<Array<{ id: string, score: number, text: string, metadata: object }>>}
- */
-export const retrieveRelevantChunks = async (queryEmbedding, userId, filters = {}, topK = 10) => {
-  // Query Pinecone for similar vectors
-  const pineconeResults = await queryVectors(queryEmbedding, userId, filters, topK);
+const enrichChunks = async (results, userId, hybrid) => {
+  const pineconeIds = results.filter((result) => !result.text).map((result) => result.id);
+  if (!pineconeIds.length) return results;
 
-  if (pineconeResults.length === 0) {
-    logger.info('No relevant chunks found in Pinecone');
-    return [];
+  let chunks = [];
+  try {
+    chunks = await Chunk.find({ pineconeId: { $in: pineconeIds }, userId }).lean();
+  } catch (error) {
+    if (!hybrid) throw error;
+    logger.warn('Chunk enrichment failed; using Pinecone excerpts', { error: error.message });
   }
 
-  // Get full text from MongoDB
-  const pineconeIds = pineconeResults.map((r) => r.id);
-  const chunks = await Chunk.find({
-    pineconeId: { $in: pineconeIds },
-    userId,
-  }).lean();
-
-  // Create a lookup map
-  const chunkMap = new Map();
-  for (const chunk of chunks) {
-    chunkMap.set(chunk.pineconeId, chunk);
-  }
-
-  // Enrich Pinecone results with full text
-  const enriched = pineconeResults.map((result) => {
+  const chunkMap = new Map(chunks.map((chunk) => [chunk.pineconeId, chunk]));
+  return results.map((result) => {
+    if (result.text) return result;
     const mongoChunk = chunkMap.get(result.id);
     return {
-      id: result.id,
-      score: result.score,
-      text: mongoChunk?.text || result.metadata?.text || '',
+      ...result,
+      text: mongoChunk?.text ?? result.metadata?.text ?? '',
       metadata: {
         ...result.metadata,
-        docName: mongoChunk?.metadata?.docName || result.metadata?.docName || '',
-        docType: mongoChunk?.metadata?.docType || result.metadata?.docType || '',
-        pageNumber: mongoChunk?.metadata?.pageNumber || result.metadata?.pageNumber,
-        chunkIndex: mongoChunk?.metadata?.chunkIndex || result.metadata?.chunkIndex,
+        docName: mongoChunk?.metadata?.docName ?? result.metadata?.docName ?? '',
+        docType: mongoChunk?.metadata?.docType ?? result.metadata?.docType ?? '',
+        pageNumber: mongoChunk?.metadata?.pageNumber ?? result.metadata?.pageNumber,
+        chunkIndex: mongoChunk?.metadata?.chunkIndex ?? result.metadata?.chunkIndex,
       },
     };
   });
+};
 
-  logger.info('Chunk retrieval complete', {
-    pineconeMatches: pineconeResults.length,
-    mongoEnriched: chunks.length,
-  });
+/**
+ * Retrieve Pinecone matches and optionally fuse with BM25 keyword matches.
+ * @param {number[] | Promise<number[]>} queryEmbedding - Query embedding or pending embedding
+ * @param {string} userId - User ID for filtering
+ * @param {{ documentId?: string, docType?: string }} [filters={}] - Optional filters
+ * @param {number} [topK=10] - Number of top results
+ * @param {{ queryText?: string }} [options]
+ */
+export const retrieveRelevantChunks = async (queryEmbedding, userId, filters = {}, topK = 10, options = {}) => {
+  const { queryText } = options;
+  if (!queryText?.trim()) {
+    const results = await queryVectors(await queryEmbedding, userId, filters, topK);
+    return enrichChunks(results, userId, false);
+  }
 
-  return enriched;
+  const candidateK = Math.max(topK * 2, 20);
+  const [semantic, keyword] = await Promise.allSettled([
+    Promise.resolve(queryEmbedding).then((embedding) => queryVectors(embedding, userId, filters, candidateK)),
+    searchKeywordChunks(queryText, userId, filters, candidateK),
+  ]);
+
+  if (semantic.status === 'rejected') {
+    logger.warn('Semantic retrieval failed', { error: semantic.reason?.message });
+  }
+  if (keyword.status === 'rejected') {
+    logger.warn('Keyword retrieval failed', { error: keyword.reason?.message });
+  }
+  if (semantic.status === 'rejected' && keyword.status === 'rejected') {
+    throw new AggregateError([semantic.reason, keyword.reason], 'Both retrieval branches failed');
+  }
+
+  const results = reciprocalRankFusion(semantic.value ?? [], keyword.value ?? [], { k: topK, topK });
+  return enrichChunks(results, userId, true);
 };

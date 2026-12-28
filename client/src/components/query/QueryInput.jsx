@@ -48,6 +48,9 @@ export default function QueryInput({
             className="shrink-0 text-ink-600 transition-colors group-focus-within:text-press-700"
           />
           <input
+            id="query-question"
+            name="question"
+            autoComplete="off"
             value={question}
             aria-label="Your question"
             onChange={(e) => setQuestion(e.target.value)}
@@ -88,6 +91,8 @@ export default function QueryInput({
         <label className="flex flex-wrap items-center gap-2">
           <span className="editorial-kicker text-cobalt-700">Document Scope</span>
           <select
+            id="query-document"
+            name="documentId"
             value={filters.documentId || ''}
             onChange={(e) =>
               onFiltersChange({ ...filters, documentId: e.target.value || undefined })

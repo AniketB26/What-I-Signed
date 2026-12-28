@@ -45,10 +45,10 @@ export default function Documents() {
 
       <section aria-label="Filter documents" className="broadsheet-card space-y-4 p-4 sm:p-5">
         <div className="flex flex-wrap items-end gap-3">
-          <Input label="Search by file name" type="search" icon={Search} maxLength={120} value={search} placeholder="Search the archive…" containerClassName="min-w-[12rem] flex-1" onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+          <Input id="documents-search" name="search" autoComplete="off" label="Search by file name" type="search" icon={Search} maxLength={120} value={search} placeholder="Search the archive…" containerClassName="min-w-[12rem] flex-1" onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
           <label className="block">
             <span className="editorial-kicker mb-1.5 block">Status</span>
-            <select className="desk-field h-[46px]" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
+            <select id="documents-status" name="status" className="desk-field h-[46px]" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
               <option value="">All statuses</option>
               <option value="ready">Ready</option>
               <option value="processing">Processing</option>

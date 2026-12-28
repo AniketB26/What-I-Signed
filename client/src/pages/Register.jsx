@@ -62,6 +62,8 @@ export default function Register() {
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <Input
           label="Full Name"
+          id="register-name"
+          autoComplete="name"
           type="text"
           icon={User}
           placeholder="John Doe"
@@ -71,6 +73,8 @@ export default function Register() {
 
         <Input
           label="Email"
+          id="register-email"
+          autoComplete="email"
           type="email"
           icon={Mail}
           placeholder="you@example.com"
@@ -80,6 +84,8 @@ export default function Register() {
 
         <Input
           label="Password"
+          id="register-password"
+          autoComplete="new-password"
           type="password"
           icon={Lock}
           placeholder="••••••••"
@@ -89,6 +95,8 @@ export default function Register() {
 
         <Input
           label="Confirm Password"
+          id="register-confirm-password"
+          autoComplete="new-password"
           type="password"
           icon={Lock}
           placeholder="••••••••"

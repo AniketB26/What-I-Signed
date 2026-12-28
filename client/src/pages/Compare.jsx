@@ -44,19 +44,19 @@ export default function Compare() {
       <form onSubmit={handleCompare} className="broadsheet-card space-y-4 border-t-4 border-t-cobalt-600 p-4 sm:p-5">
         <div className="grid gap-4 lg:grid-cols-2">
           {[
-            { label: 'Exhibit A', id: docIdA, other: docIdB, change: setDocIdA },
-            { label: 'Exhibit B', id: docIdB, other: docIdA, change: setDocIdB },
-          ].map(({ label, id, other, change }) => (
+            { label: 'Exhibit A', name: 'docIdA', id: docIdA, other: docIdB, change: setDocIdA },
+            { label: 'Exhibit B', name: 'docIdB', id: docIdB, other: docIdA, change: setDocIdB },
+          ].map(({ label, name, id, other, change }) => (
             <label key={label} className="min-w-0 space-y-2 border border-paper-400 bg-paper-200 p-3">
               <span className="editorial-kicker block text-cobalt-700">{label}</span>
-              <select value={id} onChange={(event) => change(event.target.value)} disabled={isStreaming} className="desk-field w-full">
+              <select id={`compare-${name}`} name={name} value={id} onChange={(event) => change(event.target.value)} disabled={isStreaming} className="desk-field w-full">
                 <option value="">Select a document</option>
                 {readyDocs.map((doc) => <option key={docId(doc)} value={docId(doc)} disabled={docId(doc) === other}>{doc.originalName || doc.name}</option>)}
               </select>
             </label>
           ))}
         </div>
-        <Input label="What do you want to compare?" placeholder="e.g. renewal, termination, or payment terms" value={topic} onChange={(event) => setTopic(event.target.value)} disabled={isStreaming} />
+        <Input id="compare-topic" name="topic" autoComplete="off" label="What do you want to compare?" placeholder="e.g. renewal, termination, or payment terms" value={topic} onChange={(event) => setTopic(event.target.value)} disabled={isStreaming} />
         <Button type="submit" variant="cobalt" icon={ArrowLeftRight} loading={isStreaming} disabled={!canCompare}>Compare Documents</Button>
       </form>
 

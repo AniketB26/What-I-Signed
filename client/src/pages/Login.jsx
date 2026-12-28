@@ -63,6 +63,8 @@ export default function Login() {
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <Input
           label="Email"
+          id="login-email"
+          autoComplete="username"
           type="email"
           icon={Mail}
           placeholder="you@example.com"
@@ -72,6 +74,8 @@ export default function Login() {
 
         <Input
           label="Password"
+          id="login-password"
+          autoComplete="current-password"
           type="password"
           icon={Lock}
           placeholder="••••••••"
