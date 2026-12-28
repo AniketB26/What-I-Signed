@@ -30,8 +30,8 @@ export default function ProcessingStatus({ documentId }) {
     return (
       <div className="space-y-2">
         <div className="flex items-center gap-2">
-          <div className="h-2 w-2 rounded-full bg-red-500" />
-          <span className="text-xs text-red-500 font-medium">Processing failed</span>
+          <div aria-hidden="true" className="h-2 w-2 bg-press-600" />
+          <span className="editorial-kicker text-press-700">Processing failed</span>
         </div>
       </div>
     );
@@ -41,14 +41,14 @@ export default function ProcessingStatus({ documentId }) {
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Loader2 size={12} className="text-gold-600 animate-spin" />
-          <span className="text-xs text-warm-900 font-medium">{stage.label}</span>
+          {status !== 'ready' && <Loader2 size={12} aria-hidden="true" className="animate-spin text-ochre-700" />}
+          <span className="editorial-kicker">{stage.label}</span>
         </div>
-        <span className="text-xs text-mocha-600">{displayProgress}%</span>
+        <span className="font-mono text-xs text-ink-600">{displayProgress}%</span>
       </div>
-      <div className="h-1.5 rounded-full overflow-hidden bg-white/50 shadow-glass-inset">
+      <div role="progressbar" aria-label={stage.label} aria-valuenow={displayProgress} className="h-2 overflow-hidden border border-ink-900 bg-paper-200">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-gold-400 to-gold-600 transition-all duration-1000 ease-out"
+          className={`h-full transition-[width] duration-500 ease-out ${status === 'ready' ? 'bg-forest-600' : 'bg-ochre-500'}`}
           style={{ width: `${displayProgress}%` }}
         />
       </div>

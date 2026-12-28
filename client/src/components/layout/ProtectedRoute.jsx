@@ -7,10 +7,10 @@ export default function ProtectedRoute({ children }) {
 
   if (!isInitialized) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-950">
+      <div className="flex min-h-screen items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <Spinner size="lg" />
-          <p className="text-sm text-slate-400 animate-pulse">Loading...</p>
+          <p aria-hidden="true" className="editorial-kicker text-ink-700">Loading the vault…</p>
         </div>
       </div>
     );

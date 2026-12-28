@@ -1,84 +1,79 @@
 import { useEffect, useRef } from 'react';
-import { Bot, Loader2 } from 'lucide-react';
+import { Copy, Loader2 } from 'lucide-react';
+import toast from 'react-hot-toast';
+import Button from '../ui/Button';
 
-function parseMarkdown(text) {
-  // Simple markdown rendering
-  let html = text
-    // Bold
-    .replace(/\*\*(.*?)\*\*/g, '<strong class="text-warm-900 font-semibold">$1</strong>')
-    // Italic
-    .replace(/\*(.*?)\*/g, '<em>$1</em>')
-    // Inline code
-    .replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-white/60 text-gold-800 text-xs font-mono">$1</code>')
-    // Blockquotes
-    .replace(/^> (.+)$/gm, '<blockquote class="border-l-2 border-gold-400 pl-3 my-2 text-mocha-700 italic">$1</blockquote>')
-    // Unordered lists
-    .replace(/^[-•] (.+)$/gm, '<li class="ml-4 list-disc text-mocha-800">$1</li>')
-    // Ordered lists
-    .replace(/^\d+\. (.+)$/gm, '<li class="ml-4 list-decimal text-mocha-800">$1</li>')
-    // Headers
-    .replace(/^### (.+)$/gm, '<h4 class="text-base font-semibold text-warm-900 mt-3 mb-1">$1</h4>')
-    .replace(/^## (.+)$/gm, '<h3 class="text-lg font-semibold text-warm-900 mt-4 mb-2">$1</h3>')
-    // Line breaks
-    .replace(/\n\n/g, '<br/><br/>')
-    .replace(/\n/g, '<br/>');
-
-  return html;
+function inlineText(text, showDiff) {
+  return text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g).map((part, index) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return showDiff
+        ? <mark key={index} className="diff-mark font-semibold">{part.slice(2, -2)}</mark>
+        : <strong key={index}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return <em key={index}>{part.slice(1, -1)}</em>;
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return <code key={index} className="bg-paper-200 px-1 font-mono text-sm">{part.slice(1, -1)}</code>;
+    }
+    return part;
+  });
 }
 
-export default function StreamingAnswer({ answer, isStreaming, title = 'AI Answer' }) {
+function answerLines(answer, showDiff) {
+  return answer.split('\n').map((line, index) => {
+    if (!line.trim()) return <br key={index} />;
+    if (/^#{1,6} /.test(line)) {
+      return <h3 key={index} className="mt-2 font-display text-xl font-bold">{inlineText(line.replace(/^#+ /, ''), showDiff)}</h3>;
+    }
+    if (line.startsWith('> ')) {
+      return <blockquote key={index} className="my-2 border-l-2 border-ochre-500 pl-3 italic">{inlineText(line.slice(2), showDiff)}</blockquote>;
+    }
+    if (/^[-•] /.test(line)) {
+      return <p key={index} className="pl-4">• {inlineText(line.slice(2), showDiff)}</p>;
+    }
+    return <p key={index}>{inlineText(line, showDiff)}</p>;
+  });
+}
+
+export default function StreamingAnswer({ answer, isStreaming, title = 'AI Answer', copyLabel = 'Copy Answer', showDiff = false }) {
   const containerRef = useRef(null);
 
   useEffect(() => {
-    if (containerRef.current) {
+    if (isStreaming && containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
     }
-  }, [answer]);
+  }, [answer, isStreaming]);
 
   if (!answer && !isStreaming) return null;
 
+  const copyAnswer = async () => {
+    try {
+      await navigator.clipboard.writeText(answer);
+      toast.success('Copied to clipboard');
+    } catch {
+      toast.error('Could not copy to clipboard');
+    }
+  };
+
   return (
-    <div className="glass overflow-hidden animate-slideUp">
-      {/* Header */}
-      <div className="flex items-center gap-2.5 px-5 py-3.5 border-b border-white/45">
-        <div className="glass-soft !rounded-lg p-1.5">
-          <Bot size={16} strokeWidth={1.8} className="text-gold-600" />
-        </div>
-        <span className="text-sm font-medium text-warm-900">{title}</span>
+    <article className="broadsheet-card overflow-hidden">
+      <header className="double-rule-bottom flex flex-wrap items-center justify-between gap-2 bg-paper-200 px-4 py-3 sm:px-5">
+        <h2 className="font-display text-xl font-bold">{title}</h2>
+        {isStreaming ? (
+          <p role="status" className="editorial-kicker flex items-center gap-2 text-press-700">
+            <Loader2 size={13} className="animate-spin" aria-hidden="true" /> Generating
+          </p>
+        ) : answer.trim() && (
+          <Button type="button" variant="outline" size="sm" icon={Copy} onClick={copyAnswer}>{copyLabel}</Button>
+        )}
+      </header>
+      <div ref={containerRef} className="scrollbar-thin max-h-96 overflow-y-auto break-words px-4 py-4 font-serif text-lg leading-relaxed text-ink-800 sm:px-5">
+        {answer ? answerLines(answer, showDiff) : <p>Reviewing the fine print…</p>}
         {isStreaming && (
-          <div className="flex items-center gap-1.5 ml-auto">
-            <Loader2 size={12} className="text-gold-600 animate-spin" />
-            <span className="text-xs text-mocha-600">Generating...</span>
-          </div>
+          <span aria-hidden="true" className="inline-block h-4 w-1 animate-pulse bg-press-600 align-middle" />
         )}
       </div>
-
-      {/* Content */}
-      <div
-        ref={containerRef}
-        className="px-5 py-4 max-h-96 overflow-y-auto scrollbar-thin"
-      >
-        {answer ? (
-          <div
-            className="text-sm text-mocha-800 leading-relaxed"
-            dangerouslySetInnerHTML={{ __html: parseMarkdown(answer) }}
-          />
-        ) : isStreaming ? (
-          <div className="flex items-center gap-2">
-            <div className="flex gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-gold-500 animate-pulse" style={{ animationDelay: '0ms' }} />
-              <span className="w-1.5 h-1.5 rounded-full bg-gold-400 animate-pulse" style={{ animationDelay: '150ms' }} />
-              <span className="w-1.5 h-1.5 rounded-full bg-gold-300 animate-pulse" style={{ animationDelay: '300ms' }} />
-            </div>
-            <span className="text-sm text-mocha-600">Thinking...</span>
-          </div>
-        ) : null}
-
-        {/* Blinking cursor while streaming */}
-        {isStreaming && answer && (
-          <span className="inline-block w-0.5 h-4 bg-gold-600 animate-pulse ml-0.5 align-middle" />
-        )}
-      </div>
-    </div>
+    </article>
   );
 }

@@ -1,12 +1,12 @@
-import { useEffect, useState, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { FileText, Bell, CheckCircle2, ArrowRight, Search } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { FileText, Bell, BellRing, CheckCircle2, ArrowRight } from 'lucide-react';
 import useAuthStore from '../store/authStore';
 import { useDocuments } from '../hooks/useDocuments';
 import { useAlerts } from '../hooks/useAlerts';
 import { useSendQuery } from '../hooks/useQuery';
-import Card from '../components/ui/Card';
-import Skeleton from '../components/ui/Skeleton';
+import { isUpcomingAlert, isUrgentAlert } from '../utils/alertState';
+import DeskHeader from '../components/layout/DeskHeader';
+import Skeleton, { SkeletonCard } from '../components/ui/Skeleton';
 import DocumentCard from '../components/documents/DocumentCard';
 import AlertCard from '../components/alerts/AlertCard';
 import QueryInput from '../components/query/QueryInput';
@@ -14,187 +14,71 @@ import StreamingAnswer from '../components/query/StreamingAnswer';
 import SourceCitation from '../components/query/SourceCitation';
 import EmptyState from '../components/ui/EmptyState';
 
-function AnimatedCounter({ target, duration = 1200 }) {
-  const [count, setCount] = useState(0);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    if (!target) return;
-    let start = 0;
-    const increment = target / (duration / 16);
-    const timer = setInterval(() => {
-      start += increment;
-      if (start >= target) {
-        setCount(target);
-        clearInterval(timer);
-      } else {
-        setCount(Math.floor(start));
-      }
-    }, 16);
-    return () => clearInterval(timer);
-  }, [target, duration]);
-
-  return <span ref={ref}>{count}</span>;
+function ColumnHeader({ title, to }) {
+  return (
+    <div className="double-rule-bottom flex flex-wrap items-center justify-between gap-2 pb-2">
+      <h2 className="font-display text-2xl font-black">{title}</h2>
+      <Link to={to} className="editorial-kicker inline-flex items-center gap-1 text-cobalt-700 underline-offset-2 hover:underline">View all <ArrowRight size={14} aria-hidden="true" /></Link>
+    </div>
+  );
 }
 
 export default function Dashboard() {
-  const user = useAuthStore((s) => s.user);
-  const navigate = useNavigate();
-  const { data: docData, isLoading: docsLoading } = useDocuments();
-  const { data: alertData, isLoading: alertsLoading } = useAlerts();
+  const user = useAuthStore((state) => state.user);
+  const { data: docData, isLoading: docsLoading, isError: docsError } = useDocuments({ limit: 4 });
+  const ready = useDocuments({ status: 'ready', limit: 1 });
+  const { data: alertData, isLoading: alertsLoading, isError: alertsError } = useAlerts();
   const { answer, sources, isStreaming, sendQuery } = useSendQuery();
 
-  const documents = docData?.data?.documents || docData?.documents || (Array.isArray(docData) ? docData : []);
+  const recent = docData?.data?.documents || docData?.documents || (Array.isArray(docData) ? docData : []);
   const alerts = alertData?.data?.alerts || alertData?.alerts || (Array.isArray(alertData) ? alertData : []);
-
-  const totalDocs = Array.isArray(documents) ? documents.length : 0;
-  const activeAlerts = Array.isArray(alerts) ? alerts.filter((a) => !a.dismissed).length : 0;
-  const processedDocs = Array.isArray(documents) ? documents.filter((d) => d.status === 'ready').length : 0;
-
-  const recentDocs = Array.isArray(documents) ? documents.slice(0, 4) : [];
-  const topAlerts = Array.isArray(alerts) ? alerts.filter((a) => !a.dismissed).slice(0, 3) : [];
-
+  const upcoming = alerts.filter((alert) => isUpcomingAlert(alert)).slice(0, 3);
+  const urgent = alerts.filter((alert) => isUrgentAlert(alert)).length;
   const stats = [
-    {
-      label: 'Total Documents',
-      value: totalDocs,
-      icon: FileText,
-      iconColor: 'text-mocha-500',
-    },
-    {
-      label: 'Active Alerts',
-      value: activeAlerts,
-      icon: Bell,
-      iconColor: 'text-gold-500',
-    },
-    {
-      label: 'Processed',
-      value: processedDocs,
-      icon: CheckCircle2,
-      iconColor: 'text-emerald-600/70',
-    },
+    { label: 'Total Filings', value: docData?.data?.pagination?.total ?? recent.length, loading: docsLoading, error: docsError, icon: FileText, accent: 'border-t-cobalt-600 text-cobalt-700' },
+    { label: 'Ready to Read', value: ready.data?.data?.pagination?.total ?? 0, loading: ready.isLoading, error: ready.isError, icon: CheckCircle2, accent: 'border-t-forest-600 text-forest-700' },
+    { label: 'Upcoming Deadlines', value: alerts.filter((alert) => isUpcomingAlert(alert)).length, loading: alertsLoading, error: alertsError, icon: Bell, accent: 'border-t-ochre-500 text-ochre-700' },
+    { label: 'Urgent Dispatches', value: urgent, loading: alertsLoading, error: alertsError, icon: BellRing, accent: 'border-t-press-600 text-press-700' },
   ];
 
   return (
-    <div className="space-y-9 animate-fadeIn">
-      {/* Welcome */}
-      <div>
-        <h1 className="heading-display text-3xl md:text-[2.5rem] leading-tight">
-          Welcome back, {user?.name || 'there'}.
-        </h1>
-        <p className="text-sm text-mocha-700 mt-2">
-          Here's what's happening with your agreements.
-        </p>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-        {stats.map((stat) => (
-          <div key={stat.label} className="glass-tile glass-hover p-6">
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0">
-                <div className="font-display text-4xl font-semibold text-warm-900 leading-none">
-                  {docsLoading || alertsLoading ? (
-                    <Skeleton variant="text" className="w-12 h-9" />
-                  ) : (
-                    <AnimatedCounter target={stat.value} />
-                  )}
-                </div>
-                <p className="text-xs tracking-wide text-mocha-700 mt-3">
-                  {stat.label}
-                </p>
-              </div>
-              <stat.icon
-                size={22}
-                strokeWidth={1.6}
-                className={`flex-shrink-0 ${stat.iconColor}`}
-              />
-            </div>
+    <div className="space-y-7">
+      <DeskHeader edition="Section I / Subscriber Edition" title="The Front Desk" description={`Welcome back, ${user?.name || 'reader'}. Here’s what’s happening with your agreements.`} />
+      <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {stats.map(({ label, value, loading, error, icon: Icon, accent }) => (
+          <div key={label} className={`broadsheet-card border-t-4 p-3 sm:p-4 ${accent}`}>
+            <dt className="flex flex-wrap items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider"><Icon size={17} aria-hidden="true" />{label}</dt>
+            <dd className="mt-2 font-display text-3xl font-black text-ink-900">{loading ? <Skeleton className="max-w-10" /> : error ? '—' : value}</dd>
           </div>
         ))}
-      </div>
+      </dl>
 
-      {/* Quick Query */}
-      <div className="space-y-4">
-        <div className="flex items-center gap-2.5">
-          <Search size={17} className="text-gold-600" />
-          <h2 className="font-display text-xl font-semibold text-warm-900">
-            Quick Query
-          </h2>
-        </div>
-        <QueryInput
-          onSubmit={(q) => sendQuery(q)}
-          isStreaming={isStreaming}
-          large={false}
-          placeholder="Ask a quick question about your documents..."
-          showFilters={false}
-        />
+      <section aria-labelledby="quick-inquiry" className="broadsheet-card space-y-3 border-l-4 border-l-press-600 p-4 sm:p-5">
+        <h2 id="quick-inquiry" className="font-display text-2xl font-black">Quick Inquiry</h2>
+        <QueryInput onSubmit={sendQuery} isStreaming={isStreaming} placeholder="Ask a quick question about your documents…" showFilters={false} />
         <StreamingAnswer answer={answer} isStreaming={isStreaming} />
         {sources.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-            {sources.map((source, i) => (
-              <SourceCitation key={i} source={source} />
-            ))}
-          </div>
+          <div className="grid gap-2 lg:grid-cols-2">{sources.map((source, i) => <SourceCitation key={i} source={source} number={i + 1} />)}</div>
         )}
-      </div>
+      </section>
 
-      {/* Recent Alerts */}
-      {topAlerts.length > 0 && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-xl font-semibold text-warm-900">
-              Recent Alerts
-            </h2>
-            <button
-              onClick={() => navigate('/alerts')}
-              className="flex items-center gap-1 text-xs text-mocha-700 hover:text-warm-900 transition-colors group"
-            >
-              View all <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
-            </button>
-          </div>
-          <div className="space-y-3">
-            {topAlerts.map((alert) => (
-              <AlertCard key={alert._id} alert={alert} />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Recent Documents */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-xl font-semibold text-warm-900">
-            Recent Documents
-          </h2>
-          <button
-            onClick={() => navigate('/documents')}
-            className="flex items-center gap-1 text-xs text-mocha-700 hover:text-warm-900 transition-colors group"
-          >
-            View all <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
-          </button>
-        </div>
-        {docsLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} variant="card" />
-            ))}
-          </div>
-        ) : recentDocs.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {recentDocs.map((doc) => (
-              <DocumentCard key={doc._id} document={doc} />
-            ))}
-          </div>
-        ) : (
-          <EmptyState
-            icon={FileText}
-            title="No documents yet"
-            description="Upload your first document to get started."
-            actionLabel="Upload Document"
-            onAction={() => navigate('/documents')}
-          />
-        )}
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <section className="space-y-3">
+          <ColumnHeader title="Recent Filings" to="/documents" />
+          {docsLoading ? <SkeletonCard /> : docsError ? (
+            <EmptyState icon={FileText} title="Could not load filings" description="Try again from the archive." />
+          ) : recent.length ? (
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">{recent.map((doc) => <DocumentCard key={doc._id} document={doc} />)}</div>
+          ) : <EmptyState icon={FileText} title="No filings yet" description="Upload your first agreement from the archive." />}
+        </section>
+        <section className="space-y-3 xl:border-l xl:border-ink-900 xl:pl-6">
+          <ColumnHeader title="Upcoming Deadline Wire" to="/alerts" />
+          {alertsLoading ? <SkeletonCard /> : alertsError ? (
+            <EmptyState icon={Bell} title="Could not load deadlines" description="Try again from the Deadline Wire." />
+          ) : upcoming.length ? (
+            <div className="grid gap-3">{upcoming.map((alert) => <AlertCard key={alert._id} alert={alert} />)}</div>
+          ) : <EmptyState icon={Bell} title="No upcoming deadlines" description="New notice and renewal dates will appear here." />}
+        </section>
       </div>
     </div>
   );

@@ -1,107 +1,48 @@
 import { useState } from 'react';
-import { useAlerts, useDismissAlert, useSnoozeAlert } from '../hooks/useAlerts';
+import { Bell } from 'lucide-react';
+import { useAlerts } from '../hooks/useAlerts';
+import { isUrgentAlert, isUpcomingAlert } from '../utils/alertState';
+import DeskHeader from '../components/layout/DeskHeader';
 import AlertCard from '../components/alerts/AlertCard';
 import Skeleton from '../components/ui/Skeleton';
 import EmptyState from '../components/ui/EmptyState';
-import { Bell, Filter } from 'lucide-react';
 
-const TABS = [
-  { key: 'all', label: 'All' },
-  { key: 'upcoming', label: 'Upcoming' },
-  { key: 'red_flag', label: 'Red Flags' },
-  { key: 'dismissed', label: 'Dismissed' },
+const tabs = [
+  { key: 'all', label: 'All', matches: () => true },
+  { key: 'upcoming', label: 'Upcoming', matches: (alert) => isUpcomingAlert(alert) },
+  { key: 'dismissed', label: 'Dismissed', matches: (alert) => alert.dismissed },
 ];
 
 export default function Alerts() {
   const [activeTab, setActiveTab] = useState('all');
-  const { data, isLoading } = useAlerts();
-  const { mutate: dismiss } = useDismissAlert();
-  const { mutate: snooze } = useSnoozeAlert();
-
+  const { data, isLoading, error, refetch } = useAlerts();
   const alerts = data?.data?.alerts || data?.alerts || (Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : []));
-
-  const filteredAlerts = alerts.filter(alert => {
-    switch (activeTab) {
-      case 'upcoming':
-        return !alert.dismissed && !alert.fired && alert.dueDate;
-      case 'red_flag':
-        return alert.alertType === 'red_flag' && !alert.dismissed;
-      case 'dismissed':
-        return alert.dismissed;
-      default:
-        return !alert.dismissed;
-    }
-  });
+  const filtered = alerts.filter(tabs.find(({ key }) => key === activeTab).matches);
+  const urgent = alerts.filter((alert) => isUrgentAlert(alert)).length;
 
   return (
-    <div className="space-y-8 animate-fadeIn">
-      <div>
-        <h1 className="heading-display text-3xl md:text-[2.5rem] leading-tight">
-          Alerts &amp; Reminders
-        </h1>
-        <p className="text-sm text-mocha-700 mt-2">
-          Stay on top of important dates and flagged clauses
-        </p>
-      </div>
-
-      {/* Filter Tabs */}
-      <div className="glass-soft flex gap-1.5 p-1.5 !rounded-full w-fit">
-        {TABS.map(tab => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveTab(tab.key)}
-            className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${
-              activeTab === tab.key
-                ? 'btn-primary-glass'
-                : 'text-mocha-700 hover:text-warm-900 hover:bg-white/50'
-            }`}
-          >
-            {tab.label}
-            {tab.key !== 'all' && (
-              <span className="ml-1.5 text-xs opacity-70">
-                ({alerts.filter(a => {
-                  switch (tab.key) {
-                    case 'upcoming': return !a.dismissed && !a.fired && a.dueDate;
-                    case 'red_flag': return a.alertType === 'red_flag' && !a.dismissed;
-                    case 'dismissed': return a.dismissed;
-                    default: return true;
-                  }
-                }).length})
-              </span>
-            )}
+    <div className="space-y-6">
+      <DeskHeader edition="Section V / Dispatches" title="Deadline Wire" description="Track notices, renewals, and deadlines before they pass.">
+        {!isLoading && !error && <span className="stamp-badge bg-press-50 text-press-700">{urgent} Urgent</span>}
+      </DeskHeader>
+      <div role="group" aria-label="Filter deadline alerts" className="flex flex-wrap gap-2">
+        {tabs.map(({ key, label, matches }) => (
+          <button type="button" key={key} aria-pressed={key === activeTab} onClick={() => setActiveTab(key)} className="editorial-chip">
+            {label}{!isLoading && !error ? ` (${alerts.filter(matches).length})` : ''}
           </button>
         ))}
       </div>
-
-      {/* Alert List */}
-      {isLoading ? (
-        <div className="space-y-4">
-          {[...Array(3)].map((_, i) => (
-            <Skeleton key={i} variant="card" />
-          ))}
-        </div>
-      ) : filteredAlerts.length > 0 ? (
-        <div className="space-y-4 animate-slideUp">
-          {filteredAlerts.map(alert => (
-            <AlertCard
-              key={alert._id}
-              alert={alert}
-              onDismiss={() => dismiss(alert._id)}
-              onSnooze={(days) => snooze({ id: alert._id, days })}
-            />
-          ))}
-        </div>
-      ) : (
-        <EmptyState
-          icon={Bell}
-          title={activeTab === 'dismissed' ? 'No dismissed alerts' : 'No alerts yet'}
-          description={
-            activeTab === 'dismissed'
-              ? "You haven't dismissed any alerts yet."
-              : 'Upload documents with expiry dates or renewal clauses to start receiving alerts.'
-          }
-        />
-      )}
+      {error ? <EmptyState icon={Bell} title="Could not load alerts" description="Try loading the Deadline Wire again." actionLabel="Try again" onAction={refetch} />
+        : isLoading ? (
+          <div className="space-y-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} variant="card" />)}</div>
+        ) : filtered.length ? (
+          <div className="grid gap-4 xl:grid-cols-2">{filtered.map((alert) => <AlertCard key={alert._id} alert={alert} />)}</div>
+        ) : (
+          <EmptyState icon={Bell}
+            title={activeTab === 'dismissed' ? 'No dismissed alerts' : activeTab === 'upcoming' ? 'No upcoming alerts' : 'No alerts yet'}
+            description={activeTab === 'all' ? 'File agreements with expiry dates or renewal clauses to start receiving alerts.' : 'There are no dispatches in this section.'}
+          />
+        )}
     </div>
   );
 }

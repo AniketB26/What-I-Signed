@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { apiPath } from '../utils/apiBase';
 
-const useAuthStore = create((set, get) => ({
+const useAuthStore = create((set) => ({
   user: null,
   accessToken: null,
   isAuthenticated: false,

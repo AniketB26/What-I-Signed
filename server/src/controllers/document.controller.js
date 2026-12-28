@@ -31,6 +31,7 @@ export const listDocuments = asyncHandler(async (req, res) => {
     limit = 10,
     docType,
     status,
+    search,
   } = req.query;
 
   const pageNum = Math.max(1, parseInt(page, 10) || 1);
@@ -38,14 +39,18 @@ export const listDocuments = asyncHandler(async (req, res) => {
 
   const filter = { userId };
   if (docType) filter.docType = docType;
-  if (status) filter.status = status;
+  if (status === 'processing') filter.status = { $in: ['queued', 'extracting', 'chunking', 'embedding', 'analyzing'] };
+  else if (status) filter.status = status;
+  if (typeof search === 'string' && search.trim()) {
+    const literal = search.trim().slice(0, 120).replace(/[.*+?^\x24{}()|[\]\\]/g, '\\$&');
+    filter.originalName = { $regex: literal, $options: 'i' };
+  }
 
   const [documents, total] = await Promise.all([
     Document.find(filter)
       .sort({ createdAt: -1 })
       .skip((pageNum - 1) * limitNum)
       .limit(limitNum)
-      .select('-extractedClauses')
       .lean(),
     Document.countDocuments(filter),
   ]);
@@ -53,7 +58,14 @@ export const listDocuments = asyncHandler(async (req, res) => {
   res.json({
     success: true,
     data: {
-      documents,
+      documents: documents.map(({ extractedClauses, ...document }) => ({
+        ...document,
+        clauseCount: extractedClauses
+          ? (extractedClauses.penaltyClauses?.length || 0)
+            + Number(Boolean(extractedClauses.noticePeriod))
+            + Number(extractedClauses.autoRenewal === true)
+          : 0,
+      })),
       pagination: {
         page: pageNum,
         limit: limitNum,
