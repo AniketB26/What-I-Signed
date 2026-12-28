@@ -1,61 +1,101 @@
 import { create } from 'zustand';
-import { apiPath } from '../utils/apiBase';
+import { apiPath } from '../utils/apiBase.js';
+import queryClient from './queryClient.js';
 
-const useAuthStore = create((set) => ({
-  user: null,
-  accessToken: null,
-  isAuthenticated: false,
-  isInitialized: false,
+const SESSION_HINT = 'wdis-session';
 
-  setAuth: (user, token) =>
-    set({
+const hasSessionHint = () => {
+  try {
+    return localStorage.getItem(SESSION_HINT) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const setSessionHint = (active) => {
+  try {
+    if (active) localStorage.setItem(SESSION_HINT, '1');
+    else localStorage.removeItem(SESSION_HINT);
+  } catch {
+    // Storage is optional; the active tab can still use its in-memory session.
+  }
+};
+
+const useAuthStore = create((set, get) => {
+  let pendingRefresh;
+
+  const setAuth = (user, accessToken) => {
+    queryClient.clear();
+    setSessionHint(true);
+    set((state) => ({
       user,
-      accessToken: token,
+      accessToken,
       isAuthenticated: true,
       isInitialized: true,
-    }),
+      sessionVersion: state.sessionVersion + 1,
+    }));
+  };
 
-  setAccessToken: (token) =>
-    set({ accessToken: token }),
-
-  setUser: (user) =>
-    set({ user }),
-
-  logout: () =>
-    set({
+  const logout = () => {
+    queryClient.clear();
+    setSessionHint(false);
+    set((state) => ({
       user: null,
       accessToken: null,
       isAuthenticated: false,
-    }),
+      isInitialized: true,
+      sessionVersion: state.sessionVersion + 1,
+    }));
+  };
 
-  initialize: async () => {
-    // Try to refresh the token on app startup (user might have a valid refresh cookie)
-    try {
-      const response = await fetch(apiPath('/api/auth/refresh'), {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-      });
+  const refresh = () => {
+    const { sessionVersion, isAuthenticated } = get();
+    if (!isAuthenticated && !hasSessionHint()) return Promise.resolve(null);
+    if (pendingRefresh?.sessionVersion === sessionVersion) return pendingRefresh.promise;
 
-      if (response.ok) {
-        const result = await response.json();
-        if (result.success && result.data?.accessToken) {
-          set({
-            user: result.data.user || null,
-            accessToken: result.data.accessToken,
-            isAuthenticated: true,
-            isInitialized: true,
-          });
-          return;
+    const request = { sessionVersion };
+    request.promise = (async () => {
+      try {
+        const response = await fetch(apiPath('/api/auth/refresh'), {
+          method: 'POST',
+          credentials: 'include',
+        });
+        const result = response.ok ? await response.json() : null;
+        if (get().sessionVersion !== sessionVersion) return null;
+
+        const { user, accessToken } = result?.data ?? {};
+        if (!result?.success || !user || !accessToken) {
+          if (response.status === 401 || response.ok) logout();
+          return null;
         }
+        if (isAuthenticated && get().user?.id === user.id) set({ user, accessToken });
+        else setAuth(user, accessToken);
+        return accessToken;
+      } catch {
+        return null;
       }
-      // No valid refresh token
+    })().finally(() => {
+      if (pendingRefresh === request) pendingRefresh = undefined;
+    });
+    pendingRefresh = request;
+    return request.promise;
+  };
+
+  return {
+    user: null,
+    accessToken: null,
+    isAuthenticated: false,
+    isInitialized: false,
+    sessionVersion: 0,
+    setAuth,
+    logout,
+    refresh,
+    initialize: async () => {
+      if (get().isInitialized) return;
+      await refresh();
       set({ isInitialized: true });
-    } catch {
-      // Network error or server not running, just mark as initialized
-      set({ isInitialized: true });
-    }
-  },
-}));
+    },
+  };
+});
 
 export default useAuthStore;

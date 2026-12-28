@@ -1,20 +1,18 @@
 import { Pinecone } from '@pinecone-database/pinecone';
 import logger from '../utils/logger.js';
 
-const pc = new Pinecone({ apiKey: process.env.PINECONE_API_KEY });
-
-const indexName = process.env.PINECONE_INDEX || 'wdis-documents';
+let pineconeIndex;
 
 /**
  * Get the Pinecone index reference.
  * @returns {import('@pinecone-database/pinecone').Index}
  */
-const getPineconeIndex = () => {
+export const getPineconeIndex = () => {
+  if (pineconeIndex) return pineconeIndex;
+  const apiKey = process.env.PINECONE_API_KEY?.trim();
+  if (!apiKey) throw new Error('PINECONE_API_KEY is not configured');
+  const indexName = process.env.PINECONE_INDEX || 'wdis-documents';
+  pineconeIndex = new Pinecone({ apiKey }).index(indexName);
   logger.info(`Using Pinecone index: ${indexName}`);
-  return pc.index(indexName);
+  return pineconeIndex;
 };
-
-const pineconeIndex = getPineconeIndex();
-
-export { pineconeIndex, pc };
-export default pineconeIndex;

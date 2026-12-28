@@ -14,6 +14,7 @@ const startServer = async () => {
     await connectDB();
 
     // Define Agenda jobs and start
+    agenda.database(process.env.MONGODB_URI, 'agendaJobs');
     defineDocumentJob(agenda);
     await agenda.start();
     logger.info('Agenda job processor started');

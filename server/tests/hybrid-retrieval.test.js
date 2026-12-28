@@ -7,7 +7,8 @@ import { reciprocalRankFusion } from '../src/services/rag/fusion.service.js';
 import { scoreChunksBM25, searchKeywordChunks, tokenize } from '../src/services/rag/keyword.service.js';
 
 process.env.PINECONE_API_KEY ||= 'test-key';
-const { default: pineconeIndex } = await import('../src/config/pinecone.js');
+const { getPineconeIndex } = await import('../src/config/pinecone.js');
+const pineconeIndex = getPineconeIndex();
 const { retrieveRelevantChunks } = await import('../src/services/rag/retriever.service.js');
 
 const userId = '000000000000000000000001';
@@ -51,9 +52,27 @@ test('Gemini requests retain 768 dimensions and use role-specific task types wit
 
 test('legal tokenization retains exact identifiers, hyphens, currency, and percentages', () => {
   assert.deepEqual(tokenize('What is non-compete or auto‑renewal in §14.2 and 3.1.a at $1,500.25 or 30%?'), [
-    'non-compete', 'auto-renewal', '14.2', '3.1.a', '$1,500.25', '30%',
+    'non-compete', 'auto-renewal', '14.2', '3.1.a', '$1500.25', '30%',
   ]);
   assert.deepEqual(tokenize(''), []);
+});
+
+test('BM25 matches grouped currency and Unicode dashes in both query and text', () => {
+  const corpus = [
+    chunk('fee', 'The fee is $1,500.00.'),
+    chunk('bigger', 'The fee is $1,500,000.00.'),
+    chunk('restriction', 'There is a non–compete clause.'),
+  ];
+  for (const [query, expected] of [
+    ['$1500.00', 'fee'],
+    ['$1,500.00', 'fee'],
+    ['$1500000.00', 'bigger'],
+    ['non-compete', 'restriction'],
+    ['non—compete', 'restriction'],
+  ]) {
+    assert.deepEqual(scoreChunksBM25(query, corpus).map(({ pineconeId }) => pineconeId), [expected]);
+  }
+  assert.deepEqual(tokenize('1, 500'), ['1', '500']);
 });
 
 test('BM25 boosts adjacent phrases and exact identifiers without matching numeric prefixes', () => {

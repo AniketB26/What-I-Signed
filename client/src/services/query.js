@@ -2,33 +2,8 @@ import api from './api';
 import useAuthStore from '../store/authStore';
 import { apiPath } from '../utils/apiBase';
 
-/**
- * Try to refresh the access token. Returns the new token or null.
- */
-async function tryRefreshToken() {
-  try {
-    const response = await fetch(apiPath('/api/auth/refresh'), {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    if (response.ok) {
-      const result = await response.json();
-      if (result.success && result.data?.accessToken) {
-        useAuthStore.getState().setAccessToken(result.data.accessToken);
-        if (result.data.user) {
-          useAuthStore.getState().setAuth(result.data.user, result.data.accessToken);
-        }
-        return result.data.accessToken;
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return null;
-}
-
 async function authorizedPost(path, body) {
+  const { accessToken, sessionVersion, refresh } = useAuthStore.getState();
   const doFetch = (authToken) =>
     fetch(apiPath(path), {
       method: 'POST',
@@ -40,12 +15,16 @@ async function authorizedPost(path, body) {
       body: JSON.stringify(body),
     });
 
-  let response = await doFetch(useAuthStore.getState().accessToken);
+  if (!accessToken) return { error: 'Session expired. Please log in again.' };
+  let response = await doFetch(accessToken);
 
   if (response.status === 401) {
-    const newToken = await tryRefreshToken();
-    if (!newToken) {
-      useAuthStore.getState().logout();
+    const current = useAuthStore.getState();
+    if (current.sessionVersion !== sessionVersion) {
+      return { error: 'Session expired. Please log in again.' };
+    }
+    const newToken = current.accessToken !== accessToken ? current.accessToken : await refresh();
+    if (!newToken || useAuthStore.getState().sessionVersion !== sessionVersion) {
       return { error: 'Session expired. Please log in again.' };
     }
     response = await doFetch(newToken);

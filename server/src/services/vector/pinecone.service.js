@@ -1,4 +1,4 @@
-import pineconeIndex from '../../config/pinecone.js';
+import { getPineconeIndex } from '../../config/pinecone.js';
 import logger from '../../utils/logger.js';
 
 const BATCH_SIZE = 100;
@@ -36,7 +36,7 @@ export const upsertVectors = async (chunks, embeddings, metadata) => {
   // Upsert in batches
   for (let i = 0; i < vectors.length; i += BATCH_SIZE) {
     const batch = vectors.slice(i, i + BATCH_SIZE);
-    await pineconeIndex.upsert(batch);
+    await getPineconeIndex().upsert(batch);
     logger.debug(`Upserted Pinecone batch ${Math.floor(i / BATCH_SIZE) + 1}/${Math.ceil(vectors.length / BATCH_SIZE)}`);
   }
 
@@ -62,7 +62,7 @@ export const queryVectors = async (queryEmbedding, userId, filters = {}, topK = 
     filter.docType = { $eq: filters.docType };
   }
 
-  const results = await pineconeIndex.query({
+  const results = await getPineconeIndex().query({
     vector: queryEmbedding,
     topK,
     includeMetadata: true,
@@ -88,6 +88,7 @@ export const queryVectors = async (queryEmbedding, userId, filters = {}, topK = 
  */
 export const deleteVectorsByDocument = async (documentId) => {
   try {
+    const pineconeIndex = getPineconeIndex();
     // Fetch all vector IDs with this documentId using metadata filter
     const results = await pineconeIndex.query({
       vector: new Array(768).fill(0),

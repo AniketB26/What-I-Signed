@@ -6,7 +6,11 @@ const STOP_WORDS = new Set(
 const TOKEN_PATTERN = /(?:\p{Sc}\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:,\d{3})*(?:\.\d+)?%|\d+(?:\.[\p{L}\p{N}]+)+|[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*)/gu;
 const IDENTIFIER_PATTERN = /^(?:\p{Sc}|\d+(?:[.%]|,\d{3}))/u;
 
-const rawTokens = (text) => (text ?? '').toLowerCase().replace(/[\u2010\u2011]/g, '-').match(TOKEN_PATTERN) ?? [];
+const rawTokens = (text) => (text ?? '')
+  .toLowerCase()
+  .replace(/[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]/g, '-')
+  .replace(/\b\d{1,3}(?:,\d{3})+(?!\d|,\d)/g, (number) => number.replaceAll(',', ''))
+  .match(TOKEN_PATTERN) ?? [];
 
 export const tokenize = (text) => rawTokens(text).filter((token) => !STOP_WORDS.has(token));
 

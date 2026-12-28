@@ -2,10 +2,6 @@ import Agenda from 'agenda';
 import logger from '../utils/logger.js';
 
 const agenda = new Agenda({
-  db: {
-    address: process.env.MONGODB_URI,
-    collection: 'agendaJobs',
-  },
   processEvery: '5 seconds',
   maxConcurrency: 2,
 });

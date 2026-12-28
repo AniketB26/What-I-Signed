@@ -15,9 +15,4 @@ export const authService = {
     const response = await api.post('/api/auth/logout');
     return response.data;
   },
-
-  refreshToken: async () => {
-    const response = await api.post('/api/auth/refresh');
-    return response.data;
-  },
 };

@@ -50,7 +50,7 @@ export default function UploadZone() {
         className={`grain cursor-pointer border-2 border-dashed px-4 py-8 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-600
           ${isDragReject ? 'border-press-700 bg-press-50' : isDragActive ? 'border-cobalt-700 bg-cobalt-50' : 'border-ink-900 bg-paper-200 hover:bg-paper-300'}`}
       >
-        <input {...getInputProps()} />
+        <input {...getInputProps({ id: 'upload-document', name: 'document' })} />
         <Upload size={26} className="mx-auto mb-3 text-press-700" aria-hidden="true" />
         <p className="editorial-kicker text-press-700">Filing Desk</p>
         <h2 id="filing-desk-heading" className="mt-1 font-display text-2xl font-black">Submit Document</h2>
