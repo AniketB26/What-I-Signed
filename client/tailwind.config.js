@@ -4,11 +4,18 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-        display: ['"Playfair Display"', 'Georgia', 'Cambria', 'serif'],
+        display: ['"Playfair Display"', 'Georgia', 'serif'],
+        serif: ['Newsreader', 'Georgia', 'serif'],
+        mono: ['"IBM Plex Mono"', 'monospace'],
+        sans: ['Inter', 'system-ui', 'sans-serif'],
       },
       colors: {
-        /* Backdrop taupe — the surface the glass sits on */
+        paper: { 50: '#faf7f0', 100: '#f4efe6', 200: '#ede5d5', 300: '#e3d9c5', 400: '#d1c4ab' },
+        ink: { 900: '#141210', 800: '#26221e', 700: '#3d3730', 600: '#5c5347', 500: '#786e60', 400: '#9c9080' },
+        press: { 50: '#fdf2f1', 100: '#fbe2df', 500: '#d93829', 600: '#c8281d', 700: '#a31f16' },
+        cobalt: { 50: '#eff5fb', 100: '#dce9f6', 500: '#2563a3', 600: '#1b4d7e', 700: '#143a60' },
+        ochre: { 50: '#fdf8eb', 100: '#f9eccb', 500: '#d69527', 600: '#c4841d', 700: '#996514' },
+        forest: { 50: '#eef7f2', 100: '#d5ecdf', 500: '#258250', 600: '#1d6b42', 700: '#155031' },
         mocha: {
           50: '#faf6ef',
           100: '#f3ebdd',
@@ -132,14 +139,9 @@ export default {
         '4xl': '48px',
       },
       boxShadow: {
-        glass:
-          'inset 0 1px 0 0 rgba(255,255,255,0.70), 0 18px 40px -20px rgba(59,49,38,0.35), 0 2px 8px -3px rgba(59,49,38,0.12)',
-        'glass-lg':
-          'inset 0 1px 0 0 rgba(255,255,255,0.75), 0 34px 70px -28px rgba(59,49,38,0.45), 0 6px 18px -8px rgba(59,49,38,0.18)',
-        'glass-sm':
-          'inset 0 1px 0 0 rgba(255,255,255,0.65), 0 8px 20px -12px rgba(59,49,38,0.30)',
-        'glass-inset':
-          'inset 0 2px 10px -2px rgba(59,49,38,0.14), inset 0 -1px 0 0 rgba(255,255,255,0.55)',
+        ink: '4px 4px 0px #141210',
+        'ink-sm': '2px 2px 0px #141210',
+        'ink-press': '4px 4px 0px #c8281d',
       },
     },
   },

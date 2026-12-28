@@ -1,13 +1,15 @@
 import { useCallback, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { Upload, FileText, X, CheckCircle2 } from 'lucide-react';
+import { Upload, FileText, X } from 'lucide-react';
 import { useUploadDocument } from '../../hooks/useDocuments';
+import { formatFileSize } from '../../utils/formatDate';
 import Button from '../ui/Button';
 
 export default function UploadZone() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const uploadMutation = useUploadDocument();
+  const isUploading = uploadMutation.isPending;
 
   const onDrop = useCallback((acceptedFiles) => {
     if (acceptedFiles.length > 0) {
@@ -16,134 +18,68 @@ export default function UploadZone() {
     }
   }, []);
 
-  const { getRootProps, getInputProps, isDragActive, isDragReject } = useDropzone({
+  const { getRootProps, getInputProps, isDragActive, isDragReject, fileRejections } = useDropzone({
     onDrop,
     accept: {
       'application/pdf': ['.pdf'],
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
-      'text/plain': ['.txt'],
+      'image/jpeg': ['.jpeg', '.jpg'],
+      'image/png': ['.png'],
+      'image/webp': ['.webp'],
     },
-    maxFiles: 1,
-    maxSize: 25 * 1024 * 1024, // 25MB
+    multiple: false,
+    maxSize: 20 * 1024 * 1024,
+    disabled: isUploading,
   });
-
-  const handleUpload = async () => {
-    if (!selectedFile) return;
-    try {
-      await uploadMutation.mutateAsync({
-        file: selectedFile,
-        onProgress: setUploadProgress,
-      });
-      setSelectedFile(null);
-      setUploadProgress(0);
-    } catch {
-      // Error handled by mutation
-    }
-  };
 
   const removeFile = () => {
     setSelectedFile(null);
     setUploadProgress(0);
   };
 
-  const isUploading = uploadMutation.isPending;
+  const handleUpload = () => {
+    if (!selectedFile || isUploading) return;
+    setUploadProgress(0);
+    uploadMutation.mutate({ file: selectedFile, onProgress: setUploadProgress }, { onSuccess: removeFile });
+  };
 
   return (
-    <div className="space-y-4">
+    <section aria-labelledby="filing-desk-heading" className="space-y-3">
       <div
-        {...getRootProps()}
-        className={`
-          glass-well relative border-2 border-dashed
-          transition-all duration-300 cursor-pointer
-          group overflow-hidden
-          ${isDragActive && !isDragReject
-            ? '!border-gold-500 scale-[1.01]'
-            : isDragReject
-            ? '!border-red-400'
-            : '!border-white/60 hover:!border-gold-400/80'
-          }
-          ${isUploading ? 'pointer-events-none opacity-60' : ''}
-        `}
+        {...getRootProps({ role: 'button', 'aria-label': 'Browse for a document', 'aria-disabled': isUploading })}
+        className={`grain cursor-pointer border-2 border-dashed px-4 py-8 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-600
+          ${isDragReject ? 'border-press-700 bg-press-50' : isDragActive ? 'border-cobalt-700 bg-cobalt-50' : 'border-ink-900 bg-paper-200 hover:bg-paper-300'}`}
       >
         <input {...getInputProps()} />
-
-        <div className="flex flex-col items-center justify-center py-12 px-6">
-          <div
-            className={`
-              glass-soft !rounded-2xl p-4 mb-4 transition-all duration-300
-              ${isDragActive ? 'scale-110' : 'group-hover:scale-105'}
-            `}
-          >
-            <Upload
-              size={28}
-              strokeWidth={1.6}
-              className={`transition-all duration-300 ${
-                isDragActive ? 'text-gold-600' : 'text-mocha-600 group-hover:text-gold-600'
-              }`}
-            />
-          </div>
-
-          <p className="text-sm font-medium text-warm-900 mb-1">
-            {isDragActive ? 'Drop your document here' : 'Drag & drop your document'}
-          </p>
-          <p className="text-xs text-mocha-700">
-            or <span className="text-gold-700 group-hover:underline">browse files</span>
-          </p>
-          <p className="text-xs text-mocha-600 mt-2">
-            PDF, DOCX, or TXT • Max 25MB
-          </p>
-        </div>
+        <Upload size={26} className="mx-auto mb-3 text-press-700" aria-hidden="true" />
+        <p className="editorial-kicker text-press-700">Filing Desk</p>
+        <h2 id="filing-desk-heading" className="mt-1 font-display text-2xl font-black">Submit Document</h2>
+        <p className="mt-2 font-serif text-lg">{isDragActive ? 'Drop your document here' : <>Drag a file here or <span className="underline underline-offset-2">browse files</span>.</>}</p>
+        <p className="mt-2 font-mono text-[10px] uppercase tracking-wider text-ink-700">PDF, DOCX, JPEG, PNG, WebP · Max 20 MB</p>
       </div>
-
-      {/* Selected file preview */}
+      {fileRejections.length > 0 && (
+        <p role="alert" className="border border-press-700 bg-press-50 p-3 text-sm text-press-700">Choose one supported file no larger than 20 MB.</p>
+      )}
       {selectedFile && (
-        <div className="glass-tile p-4 animate-slideUp">
-          <div className="flex items-center gap-3">
-            <div className="glass-soft !rounded-xl p-2.5">
-              <FileText size={20} strokeWidth={1.7} className="text-gold-600" />
+        <div className="broadsheet-card space-y-3 p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <FileText size={20} className="shrink-0 text-cobalt-700" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-sm font-semibold">{selectedFile.name}</p>
+              <p className="font-mono text-xs text-ink-600">{formatFileSize(selectedFile.size)}</p>
             </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-warm-900 truncate">
-                {selectedFile.name}
-              </p>
-              <p className="text-xs text-mocha-600">
-                {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
-              </p>
-            </div>
-
             {!isUploading && (
-              <button
-                onClick={removeFile}
-                className="p-1.5 rounded-lg text-mocha-500 hover:text-red-500 hover:bg-red-50/70 transition-all"
-                aria-label="Remove file"
-              >
-                <X size={16} />
-              </button>
+              <Button type="button" variant="ghost" size="sm" icon={X} aria-label="Remove file" onClick={removeFile} />
             )}
+            <Button type="button" variant="press" size="sm" icon={Upload} loading={isUploading} onClick={handleUpload}>Upload &amp; Analyze</Button>
           </div>
-
-          {/* Progress bar */}
           {isUploading && (
-            <div className="mt-3 space-y-1.5">
-              <div className="h-1.5 rounded-full overflow-hidden bg-white/50 shadow-glass-inset">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-gold-400 to-gold-600 transition-all duration-500 ease-out"
-                  style={{ width: `${uploadProgress}%` }}
-                />
-              </div>
-              <p className="text-xs text-mocha-600 text-right">{uploadProgress}%</p>
-            </div>
-          )}
-
-          {!isUploading && (
-            <div className="mt-3 flex justify-end">
-              <Button onClick={handleUpload} size="sm" icon={CheckCircle2}>
-                Upload & Analyze
-              </Button>
+            <div role="progressbar" aria-label="Uploading document" aria-valuenow={uploadProgress} className="h-2 border border-ink-900 bg-paper-200">
+              <div className="h-full bg-press-600 transition-[width]" style={{ width: `${uploadProgress}%` }} />
             </div>
           )}
         </div>
       )}
-    </div>
+    </section>
   );
 }

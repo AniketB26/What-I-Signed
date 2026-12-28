@@ -7,6 +7,7 @@ import useAuthStore from './store/authStore';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import PageWrapper from './components/layout/PageWrapper';
 
+import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
@@ -38,6 +39,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           {/* Public routes */}
+          <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
 
@@ -58,7 +60,7 @@ export default function App() {
           </Route>
 
           {/* Catch-all redirect */}
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
 
@@ -68,25 +70,24 @@ export default function App() {
         toastOptions={{
           duration: 4000,
           style: {
-            background: 'rgba(255, 255, 255, 0.95)',
-            backdropFilter: 'blur(12px)',
-            color: '#4a3920',
-            border: '1px solid rgba(232, 220, 200, 0.6)',
-            borderRadius: '12px',
+            background: '#faf7f0',
+            color: '#141210',
+            border: '2px solid #141210',
+            borderRadius: 0,
             fontSize: '14px',
             padding: '12px 16px',
-            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
+            boxShadow: '4px 4px 0 #141210',
           },
           success: {
             iconTheme: {
-              primary: '#047857',
-              secondary: '#ffffff',
+              primary: '#1d6b42',
+              secondary: '#faf7f0',
             },
           },
           error: {
             iconTheme: {
-              primary: '#dc2626',
-              secondary: '#ffffff',
+              primary: '#c8281d',
+              secondary: '#faf7f0',
             },
           },
         }}

@@ -38,21 +38,23 @@ export default function QueryInput({
       <form onSubmit={handleSubmit}>
         <div
           className={`
-            glass-input group flex items-center gap-3 rounded-full
-            ${large ? 'p-2 pl-6' : 'p-1.5 pl-5'}
+            group flex items-center gap-2 border border-ink-900 bg-paper-50 focus-within:outline focus-within:outline-1 focus-within:outline-offset-1 focus-within:outline-cobalt-600 sm:gap-3
+            ${large ? 'p-2 pl-3 sm:pl-5' : 'p-1.5 pl-3'}
           `}
         >
           <Search
             size={18}
-            className="text-mocha-500 flex-shrink-0 group-focus-within:text-gold-600 transition-colors"
+            aria-hidden="true"
+            className="shrink-0 text-ink-600 transition-colors group-focus-within:text-press-700"
           />
           <input
             value={question}
+            aria-label="Your question"
             onChange={(e) => setQuestion(e.target.value)}
             placeholder={placeholder}
             disabled={isStreaming}
             className={`
-              flex-1 min-w-0 bg-transparent text-warm-900 placeholder:text-mocha-500/85
+              flex-1 min-w-0 bg-transparent text-ink-900 placeholder:text-ink-500
               focus:outline-none disabled:opacity-50
               ${large ? 'py-3 text-base' : 'py-2 text-sm'}
             `}
@@ -61,7 +63,7 @@ export default function QueryInput({
             <button
               type="button"
               onClick={() => setQuestion('')}
-              className="p-1.5 rounded-full text-mocha-500 hover:text-warm-900 hover:bg-white/60 transition-all"
+              className="p-1.5 text-ink-600 transition-colors hover:bg-paper-200 hover:text-ink-900"
               aria-label="Clear question"
             >
               <X size={16} />
@@ -69,12 +71,12 @@ export default function QueryInput({
           )}
           <Button
             type="submit"
-            variant="gold"
+            variant="press"
             size={large ? 'md' : 'sm'}
             disabled={!question.trim() || isStreaming}
             loading={isStreaming}
             icon={Sparkles}
-            className="!rounded-full flex-shrink-0"
+            className="shrink-0"
           >
             {large ? 'Ask AI' : 'Ask'}
           </Button>
@@ -82,14 +84,16 @@ export default function QueryInput({
       </form>
 
       {/* Document scope filter */}
-      {showFilters && onFiltersChange && documents.length > 0 && (
-        <div className="flex flex-wrap gap-2">
+      {showFilters && onFiltersChange && (
+        <label className="flex flex-wrap items-center gap-2">
+          <span className="editorial-kicker text-cobalt-700">Document Scope</span>
           <select
             value={filters.documentId || ''}
             onChange={(e) =>
               onFiltersChange({ ...filters, documentId: e.target.value || undefined })
             }
-            className="glass-chip rounded-full px-4 py-2 text-xs text-warm-800 focus:outline-none appearance-none cursor-pointer"
+            className="desk-field max-w-full"
+            disabled={isStreaming}
           >
             <option value="">All documents</option>
             {documents.map((doc) => (
@@ -98,7 +102,7 @@ export default function QueryInput({
               </option>
             ))}
           </select>
-        </div>
+        </label>
       )}
 
       {/* Suggestion chips */}
@@ -107,8 +111,9 @@ export default function QueryInput({
           {suggestions.map((suggestion) => (
             <button
               key={suggestion}
+              type="button"
               onClick={() => handleSuggestionClick(suggestion)}
-              className="glass-chip rounded-full px-4 py-2 text-xs text-mocha-700 hover:text-warm-900"
+              className="editorial-chip"
             >
               {suggestion}
             </button>

@@ -1,30 +1,23 @@
-import { NavLink, useNavigate } from 'react-router-dom';
-import {
-  LayoutDashboard,
-  FileText,
-  Search,
-  GitCompare,
-  Bell,
-  LogOut,
-  ChevronLeft,
-  ChevronRight,
-} from 'lucide-react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { LayoutDashboard, FileText, Search, GitCompare, Bell, LogOut, ChevronLeft, ChevronRight, Newspaper } from 'lucide-react';
+import toast from 'react-hot-toast';
 import useAuthStore from '../../store/authStore';
 import { authService } from '../../services/auth';
 import VaultMark from './VaultMark';
-import toast from 'react-hot-toast';
 
 const navItems = [
+  { to: '/', label: 'Front Page', icon: Newspaper },
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/documents', label: 'Documents', icon: FileText },
-  { to: '/query', label: 'Query', icon: Search },
-  { to: '/compare', label: 'Compare', icon: GitCompare },
-  { to: '/alerts', label: 'Alerts', icon: Bell },
+  { to: '/documents', label: 'Vault Archive', icon: FileText },
+  { to: '/query', label: 'AI Legal Desk', icon: Search },
+  { to: '/compare', label: 'Clause Comparator', icon: GitCompare },
+  { to: '/alerts', label: 'Deadline Wire', icon: Bell },
 ];
 
-export default function Sidebar({ collapsed, onToggle }) {
+export default function Sidebar({ collapsed, onToggle, onNavigate }) {
   const { user, logout: logoutStore } = useAuthStore();
   const navigate = useNavigate();
+  const toggleLabel = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
 
   const handleLogout = async () => {
     try {
@@ -39,106 +32,81 @@ export default function Sidebar({ collapsed, onToggle }) {
 
   return (
     <aside
-      className={`
-        glass-strong
-        fixed left-0 top-0 h-screen z-40
-        flex flex-col
-        rounded-none border-y-0 border-l-0
-        border-r border-white/45
-        transition-all duration-300 ease-out
-        ${collapsed ? 'w-[72px]' : 'w-64'}
-      `}
+      className={`grain fixed bottom-0 left-0 z-40 flex flex-col border-r border-ink-900 bg-paper-200 transition-[width] duration-300 ease-out ${collapsed ? 'w-[72px]' : 'w-64'} ${onNavigate ? 'top-16' : 'top-0'}`}
     >
-      {/* Logo */}
-      <div
-        className={`flex items-center gap-3 py-6 border-b border-white/40 ${
-          collapsed ? 'px-3 justify-center' : 'px-5'
-        }`}
+      <Link
+        to="/"
+        onClick={onNavigate}
+        aria-label="What I Signed front page"
+        className={`double-rule-bottom flex shrink-0 items-center gap-3 px-4 py-5 ${collapsed ? 'justify-center' : ''}`}
       >
-        <VaultMark size={collapsed ? 38 : 42} />
+        <VaultMark size={collapsed ? 36 : 40} />
         {!collapsed && (
-          <div className="animate-fadeIn min-w-0">
-            <h1 className="font-display text-[15px] font-semibold text-warm-900 leading-tight whitespace-nowrap">
-              What I Signed
-            </h1>
-            <p className="text-[10px] tracking-[0.14em] uppercase text-mocha-600 mt-0.5 whitespace-nowrap">
-              Agreement Vault
-            </p>
+          <div className="min-w-0 whitespace-nowrap">
+            <p className="font-display text-xl font-black leading-tight">What I Signed</p>
+            <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-ink-600">Agreement Archive</p>
           </div>
         )}
-      </div>
+      </Link>
 
-      {/* Navigation */}
-      <nav className="flex-1 py-5 px-3 space-y-1.5 overflow-y-auto scrollbar-thin">
-        {navItems.map(({ to, label, icon: Icon }) => (
+      <nav aria-label="Vault sections" className="scrollbar-thin flex-1 overflow-y-auto px-3 py-5">
+        {!collapsed && (
+          <p className="editorial-kicker mb-2 px-2 text-press-700">Index / Sections</p>
+        )}
+        {navItems.map(({ to, label, icon: Icon }, index) => (
           <NavLink
             key={to}
             to={to}
+            end={to === '/'}
+            onClick={onNavigate}
+            aria-label={collapsed ? label : undefined}
             title={collapsed ? label : undefined}
             className={({ isActive }) => `
-              relative flex items-center gap-3 rounded-xl
-              text-sm font-medium
-              transition-all duration-200 group
-              ${collapsed ? 'justify-center px-0 py-2.5' : 'px-3.5 py-2.5'}
-              ${isActive
-                ? 'glass-soft text-warm-900 shadow-glass-sm'
-                : 'text-mocha-700 hover:text-warm-900 hover:bg-white/35'
-              }
+              flex items-center gap-2.5 border-b border-paper-400 py-3 text-sm font-semibold transition-colors
+              ${collapsed ? 'justify-center px-0' : 'px-2'}
+              ${isActive ? 'border-l-2 border-l-press-600 bg-ink-900 text-paper-50' : 'text-ink-800 hover:bg-paper-300'}
             `}
           >
-            {({ isActive }) => (
-              <>
-                {/* Bronze marker on the active item */}
-                {isActive && (
-                  <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-gold-500" />
-                )}
-                <Icon
-                  size={19}
-                  strokeWidth={isActive ? 2.2 : 1.8}
-                  className={`flex-shrink-0 transition-all duration-200 ${
-                    isActive ? 'text-gold-600' : 'group-hover:scale-110'
-                  }`}
-                />
-                {!collapsed && <span className="animate-fadeIn">{label}</span>}
-              </>
-            )}
+            {!collapsed && <span className="font-mono text-[10px] opacity-75">{String(index + 1).padStart(2, '0')}</span>}
+            <Icon size={17} className="shrink-0" aria-hidden="true" />
+            {!collapsed && <span>{label}</span>}
           </NavLink>
         ))}
       </nav>
 
-      {/* Collapse Toggle */}
       <button
+        type="button"
         onClick={onToggle}
-        className="hidden md:flex items-center justify-center mx-3 mb-2 py-2 rounded-xl text-mocha-600 hover:text-warm-900 hover:bg-white/40 transition-all"
-        title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        className="mx-3 mb-3 hidden justify-center border border-ink-900 py-1.5 text-ink-700 transition-colors hover:bg-paper-300 md:flex"
+        title={toggleLabel}
+        aria-label={toggleLabel}
+        aria-expanded={!collapsed}
       >
         {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
       </button>
 
-      {/* User Section */}
-      <div className="px-3 py-4 border-t border-white/40">
-        <div className={`flex items-center gap-3 ${collapsed ? 'justify-center' : ''}`}>
-          <div className="flex-shrink-0 h-9 w-9 rounded-full bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center text-white font-semibold text-sm shadow-glass-sm ring-1 ring-white/50">
-            {user?.name?.[0]?.toUpperCase() || 'U'}
-          </div>
-          {!collapsed && (
-            <>
-              <div className="flex-1 min-w-0 animate-fadeIn">
-                <p className="text-sm font-medium text-warm-900 truncate">
-                  {user?.name || 'User'}
-                </p>
-                <p className="text-xs text-mocha-600 truncate">{user?.email || ''}</p>
-              </div>
-              <button
-                onClick={handleLogout}
-                className="flex-shrink-0 p-2 rounded-lg text-mocha-500 hover:text-red-600 hover:bg-red-50/70 transition-all"
-                title="Logout"
-              >
-                <LogOut size={16} />
-              </button>
-            </>
-          )}
-        </div>
+      <div className={`double-rule-top flex items-center gap-2 px-3 py-4 ${collapsed ? 'justify-center' : ''}`}>
+        {!collapsed && (
+          <>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center border border-ink-900 bg-paper-50 font-display font-black">
+              {user?.name?.[0]?.toUpperCase() || 'U'}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-press-700">Subscriber Edition</p>
+              <p className="truncate text-xs font-semibold">{user?.name || 'User'}</p>
+              {user?.email && <p className="truncate text-xs text-ink-600">{user.email}</p>}
+            </div>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="shrink-0 border border-transparent p-2 text-ink-700 transition-colors hover:border-press-700 hover:bg-press-50 hover:text-press-700"
+          title="Sign out"
+          aria-label="Sign out"
+        >
+          <LogOut size={17} />
+        </button>
       </div>
     </aside>
   );

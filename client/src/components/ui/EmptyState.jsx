@@ -11,20 +11,16 @@ export default function EmptyState({
 }) {
   return (
     <div
-      className={`glass flex flex-col items-center justify-center py-20 px-6 animate-fadeIn ${className}`}
+      className={`broadsheet-card flex flex-col items-center justify-center px-6 py-16 ${className}`}
     >
-      {/* Frosted disc holding the icon */}
-      <div className="relative mb-7">
-        <div className="absolute inset-0 rounded-full bg-gold-300/25 blur-2xl scale-150" />
-        <div className="glass-soft relative rounded-full p-6">
-          <Icon size={34} strokeWidth={1.5} className="text-gold-600" />
-        </div>
+      <div className="mb-6 border border-press-700 bg-press-50 p-4 text-press-700 shadow-ink-sm">
+        <Icon size={30} strokeWidth={1.5} aria-hidden="true" />
       </div>
 
-      <h3 className="font-display text-2xl font-semibold text-warm-900 mb-2.5 text-center">
+      <h3 className="mb-2.5 text-center font-display text-2xl font-bold text-ink-900">
         {title}
       </h3>
-      <p className="text-sm text-mocha-700 text-center max-w-md leading-relaxed mb-7">
+      <p className="mb-6 max-w-md text-center font-serif text-lg leading-relaxed text-ink-700">
         {description}
       </p>
 

@@ -1,23 +1,15 @@
 import { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import {
-  ArrowLeft,
-  FileText,
-  Calendar,
-  Users,
-  DollarSign,
-  AlertTriangle,
-  MessageSquare,
-  BookOpen,
-  Shield,
-  Clock,
-} from 'lucide-react';
-import { formatDistanceToNow, format } from 'date-fns';
-import { useDocument } from '../hooks/useDocuments';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AlertTriangle, ArrowLeft, BookOpen, Calendar, FileText, GitCompare, MessageSquare, Shield, Trash2, Users } from 'lucide-react';
+import { useDeleteDocument, useDocument } from '../hooks/useDocuments';
 import { useSendQuery } from '../hooks/useQuery';
+import { formatDate, formatFileSize } from '../utils/formatDate';
+import { getSeverityColor } from '../utils/docTypeColors';
+import DeskHeader from '../components/layout/DeskHeader';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
-import Card from '../components/ui/Card';
+import EmptyState from '../components/ui/EmptyState';
+import Modal from '../components/ui/Modal';
 import Spinner from '../components/ui/Spinner';
 import QueryInput from '../components/query/QueryInput';
 import StreamingAnswer from '../components/query/StreamingAnswer';
@@ -31,91 +23,53 @@ const tabs = [
   { id: 'ask', label: 'Ask', icon: MessageSquare },
 ];
 
+
 function SummaryTab({ document }) {
   const clauses = document.extractedClauses || {};
   const parties = clauses.parties || [];
   const keyDates = clauses.keyDates || [];
-  const summary = document.summary || '';
 
   return (
-    <div className="space-y-6 animate-fadeIn">
-      {/* AI Summary */}
-      {summary && (
-        <Card hover={false}>
-          <h3 className="text-sm font-semibold text-warm-900 mb-3 flex items-center gap-2">
-            <BookOpen size={16} className="text-warm-600" />
-            AI Summary
-          </h3>
-          <p className="text-sm text-warm-600 leading-relaxed">{summary}</p>
-        </Card>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Parties */}
+    <div className="space-y-4">
+      <section className="broadsheet-card border-l-4 border-l-cobalt-600 p-4 sm:p-5">
+        <h2 className="editorial-kicker text-cobalt-700">AI Summary / Editorial Note</h2>
+        <p className="mt-3 whitespace-pre-line break-words font-serif text-xl leading-snug text-ink-800">{document.summary || 'No summary is available for this document.'}</p>
+      </section>
+      <div className="grid gap-4 lg:grid-cols-2">
         {parties.length > 0 && (
-          <Card hover={false}>
-            <h3 className="text-sm font-semibold text-warm-900 mb-3 flex items-center gap-2">
-              <Users size={16} className="text-blue-600" />
-              Parties
-            </h3>
-            <div className="space-y-2">
+          <section className="broadsheet-card p-4">
+            <h2 className="editorial-kicker flex items-center gap-2 text-cobalt-700"><Users size={15} aria-hidden="true" /> Parties</h2>
+            <ul className="mt-2 divide-y divide-paper-400">
               {parties.map((party, i) => (
-                <div key={i} className="flex items-center gap-2 text-sm">
-                  <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                  <span className="text-warm-700">
-                    {typeof party === 'string' ? party : party.name}
-                  </span>
-                  {party.role && (
-                    <Badge color="blue" size="xs">{party.role}</Badge>
-                  )}
-                </div>
+                <li key={i} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                  {typeof party === 'string' ? party : party.name}
+                  {party.role && <Badge color="cobalt" size="xs">{party.role}</Badge>}
+                </li>
               ))}
-            </div>
-          </Card>
+            </ul>
+          </section>
         )}
-
-        {/* Key Dates */}
         {keyDates.length > 0 && (
-          <Card hover={false}>
-            <h3 className="text-sm font-semibold text-warm-900 mb-3 flex items-center gap-2">
-              <Calendar size={16} className="text-amber-600" />
-              Key Dates
-            </h3>
-            <div className="space-y-2">
+          <section className="broadsheet-card p-4">
+            <h2 className="editorial-kicker flex items-center gap-2 text-ochre-700"><Calendar size={15} aria-hidden="true" /> Key Dates</h2>
+            <dl className="mt-2 divide-y divide-paper-400">
               {keyDates.map((item, i) => (
-                <div key={i} className="flex items-center justify-between text-sm">
-                  <span className="text-mocha-700">{item.label || item.type}</span>
-                  <span className="text-warm-800 font-medium">
-                    {item.date ? format(new Date(item.date), 'MMM dd, yyyy') : item.value}
-                  </span>
+                <div key={i} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                  <dt>{item.label || item.type}</dt>
+                  <dd className="font-mono text-xs font-semibold">{item.date ? formatDate(item.date) : item.value}</dd>
                 </div>
               ))}
-            </div>
-          </Card>
+            </dl>
+          </section>
         )}
-
-        {/* Financial Terms */}
         {(clauses.depositAmount || clauses.monthlyAmount) && (
-          <Card hover={false} className="md:col-span-2">
-            <h3 className="text-sm font-semibold text-warm-900 mb-3 flex items-center gap-2">
-              <DollarSign size={16} className="text-emerald-600" />
-              Financial Terms
-            </h3>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              {clauses.depositAmount && (
-                <div className="glass-well p-3">
-                  <p className="text-xs text-mocha-600">Deposit</p>
-                  <p className="text-sm font-semibold text-emerald-700 mt-1">{clauses.depositAmount}</p>
-                </div>
-              )}
-              {clauses.monthlyAmount && (
-                <div className="glass-well p-3">
-                  <p className="text-xs text-mocha-600">Monthly Amount</p>
-                  <p className="text-sm font-semibold text-warm-800 mt-1">{clauses.monthlyAmount}</p>
-                </div>
-              )}
-            </div>
-          </Card>
+          <section className="broadsheet-card p-4 lg:col-span-2">
+            <h2 className="editorial-kicker text-forest-700">Financial Terms</h2>
+            <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+              {clauses.depositAmount && <div className="border border-paper-400 bg-paper-200 p-3"><dt className="font-mono text-xs">Deposit</dt><dd className="mt-1 font-semibold">{clauses.depositAmount}</dd></div>}
+              {clauses.monthlyAmount && <div className="border border-paper-400 bg-paper-200 p-3"><dt className="font-mono text-xs">Monthly Amount</dt><dd className="mt-1 font-semibold">{clauses.monthlyAmount}</dd></div>}
+            </dl>
+          </section>
         )}
       </div>
     </div>
@@ -124,110 +78,56 @@ function SummaryTab({ document }) {
 
 function ClausesTab({ document }) {
   const clauses = document.extractedClauses || {};
-  const penaltyClauses = clauses.penaltyClauses || [];
-  const hasContent = penaltyClauses.length > 0 || clauses.noticePeriod || clauses.autoRenewal;
+  const entries = [
+    ...(clauses.noticePeriod ? [{ title: 'Notice Period', text: clauses.noticePeriod, stamp: 'Review window', color: 'ochre' }] : []),
+    ...(typeof clauses.autoRenewal === 'boolean' ? [{ title: 'Auto-Renewal', text: clauses.autoRenewal ? 'Yes' : 'No', stamp: clauses.autoRenewal ? 'Review renewal' : 'No renewal', color: clauses.autoRenewal ? 'ochre' : 'forest' }] : []),
+    ...(clauses.penaltyClauses || []).map((text) => ({ title: 'Penalty Clause', text, stamp: 'Review penalty', color: 'press' })),
+  ];
 
-  if (!hasContent) {
-    return (
-      <div className="text-center py-12 animate-fadeIn">
-        <Shield size={32} className="text-mocha-500 mx-auto mb-3" />
-        <p className="text-sm text-mocha-700">No clauses extracted yet</p>
-      </div>
-    );
+  if (!entries.length) {
+    return <EmptyState icon={Shield} title="No clauses extracted yet" description="Extracted clauses will appear here when available." />;
   }
-
   return (
-    <div className="space-y-3 animate-fadeIn">
-      {clauses.noticePeriod && (
-        <Card hover={false}>
-          <div className="flex items-start gap-3">
-            <div className="flex-shrink-0 h-7 w-7 rounded-lg bg-white/55 ring-1 ring-white/60 flex items-center justify-center">
-              <Shield size={14} className="text-warm-600" />
+    <ol className="space-y-3" aria-label="Extracted clauses">
+      {entries.map(({ title, text, stamp, color }, index) => (
+        <li key={index} className="broadsheet-card flex gap-3 p-4">
+          <span className="shrink-0 font-mono text-xs text-cobalt-700">§{index + 1}</span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-lg font-bold">{title}</h2>
+              <Badge color={color} size="xs">{stamp}</Badge>
             </div>
-            <div className="flex-1 min-w-0">
-              <h4 className="text-sm font-medium text-warm-900 mb-1">Notice Period</h4>
-              <p className="text-xs text-mocha-700 leading-relaxed">{clauses.noticePeriod}</p>
-            </div>
+            <p className="mt-1 break-words font-serif text-lg leading-snug text-ink-700">{text}</p>
           </div>
-        </Card>
-      )}
-      {clauses.autoRenewal !== undefined && (
-        <Card hover={false}>
-          <div className="flex items-start gap-3">
-            <div className="flex-shrink-0 h-7 w-7 rounded-lg bg-blue-100/60 ring-1 ring-white/60 flex items-center justify-center">
-              <Shield size={14} className="text-blue-600" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h4 className="text-sm font-medium text-warm-900 mb-1">Auto Renewal</h4>
-              <p className="text-xs text-mocha-700 leading-relaxed">{clauses.autoRenewal ? 'Yes' : 'No'}</p>
-            </div>
-          </div>
-        </Card>
-      )}
-      {penaltyClauses.map((clause, i) => (
-        <Card key={i} hover={false}>
-          <div className="flex items-start gap-3">
-            <div className="flex-shrink-0 h-7 w-7 rounded-lg bg-white/55 ring-1 ring-white/60 flex items-center justify-center">
-              <span className="text-xs font-semibold text-warm-600">{i + 1}</span>
-            </div>
-            <div className="flex-1 min-w-0">
-              <h4 className="text-sm font-medium text-warm-900 mb-1">Penalty Clause</h4>
-              <p className="text-xs text-mocha-700 leading-relaxed">{clause}</p>
-            </div>
-          </div>
-        </Card>
+        </li>
       ))}
-    </div>
+    </ol>
   );
 }
 
-function RedFlagsTab({ document }) {
-  const redFlags = document.extractedClauses?.redFlags || [];
-
-  if (redFlags.length === 0) {
-    return (
-      <div className="text-center py-12 animate-fadeIn">
-        <AlertTriangle size={32} className="text-emerald-600 mx-auto mb-3" />
-        <p className="text-sm text-emerald-700 font-medium">No red flags detected</p>
-        <p className="text-xs text-mocha-700 mt-1">This document looks clean!</p>
-      </div>
-    );
+function RedFlagsTab({ redFlags }) {
+  if (!redFlags.length) {
+    return <EmptyState icon={Shield} title="No red flags detected" description="The analysis didn’t flag any terms. Always review the original agreement." />;
   }
-
-  const severityColors = {
-    high: { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-600' },
-    medium: { bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-600' },
-    low: { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-600' },
-  };
-
   return (
-    <div className="space-y-3 animate-fadeIn">
+    <ul className="space-y-3" aria-label="Red flags">
       {redFlags.map((flag, i) => {
-        const colors = severityColors[flag.severity] || severityColors.medium;
+        const { text } = getSeverityColor(flag.severity || 'medium');
+        const color = flag.severity === 'high' ? 'press' : flag.severity === 'low' ? 'cobalt' : 'ochre';
         return (
-          <div key={i} className={`glass-tile p-4 border ${colors.border}`}>
-            <div className="flex items-start gap-3">
-              <div className={`p-2 rounded-lg ${colors.bg} flex-shrink-0`}>
-                <AlertTriangle size={16} className={colors.text} />
+          <li key={i} className="broadsheet-card flex items-start gap-3 p-4">
+            <AlertTriangle size={18} className={`mt-1 shrink-0 ${text}`} aria-hidden="true" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="break-words font-display text-lg font-bold">{flag.clause || 'Warning'}</h2>
+                {flag.severity && <Badge color={color} size="xs">{flag.severity} risk</Badge>}
               </div>
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <h4 className="text-sm font-medium text-warm-800">
-                    {flag.clause || 'Warning'}
-                  </h4>
-                  {flag.severity && (
-                    <Badge color={flag.severity === 'high' ? 'red' : flag.severity === 'medium' ? 'amber' : 'blue'} size="xs">
-                      {flag.severity}
-                    </Badge>
-                  )}
-                </div>
-                <p className="text-xs text-mocha-700 leading-relaxed">{flag.explanation || ''}</p>
-              </div>
+              <p className="mt-1 break-words font-serif text-lg leading-snug text-ink-700">{flag.explanation}</p>
             </div>
-          </div>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }
 
@@ -235,22 +135,15 @@ function AskTab({ documentId }) {
   const { answer, sources, isStreaming, sendQuery } = useSendQuery();
 
   return (
-    <div className="space-y-4 animate-fadeIn">
-      <QueryInput
-        onSubmit={(q) => sendQuery(q, { documentId })}
-        isStreaming={isStreaming}
-        placeholder="Ask about this specific document..."
-        showFilters={false}
-      />
+    <section aria-label="Ask about this document" className="space-y-4">
+      <QueryInput onSubmit={(question) => sendQuery(question, { documentId })} isStreaming={isStreaming} placeholder="Ask about this document…" showFilters={false} />
       <StreamingAnswer answer={answer} isStreaming={isStreaming} />
       {sources.length > 0 && (
-        <div className="space-y-2">
-          {sources.map((source, i) => (
-            <SourceCitation key={i} source={source} />
-          ))}
+        <div className="grid gap-2 lg:grid-cols-2">
+          {sources.map((source, i) => <SourceCitation key={i} source={source} number={i + 1} />)}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -258,108 +151,67 @@ export default function DocumentDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { data, isLoading, error } = useDocument(id);
+  const deleteMutation = useDeleteDocument();
   const [activeTab, setActiveTab] = useState('summary');
+  const [showDelete, setShowDelete] = useState(false);
 
   const document = data?.data?.document || data?.data || data?.document || data;
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <Spinner size="lg" />
-      </div>
-    );
-  }
-
+  if (isLoading) return <Spinner size="lg" className="py-20" />;
   if (error || !document) {
-    return (
-      <div className="text-center py-20 animate-fadeIn">
-        <FileText size={48} className="text-mocha-500 mx-auto mb-4" />
-        <h2 className="font-display text-2xl font-semibold text-warm-900 mb-2">Document not found</h2>
-        <p className="text-sm text-mocha-700 mb-4">The document you're looking for doesn't exist.</p>
-        <Button onClick={() => navigate('/documents')} variant="secondary" icon={ArrowLeft}>
-          Back to Documents
-        </Button>
-      </div>
-    );
+    return <EmptyState icon={FileText} title="Document not found" description="This filing could not be opened." actionLabel="Back to the Archive" onAction={() => navigate('/documents')} />;
   }
 
-  const isProcessing = document.status !== 'ready' && document.status !== 'failed';
+  const name = document.originalName || document.name;
+  const ready = document.status === 'ready';
+  const processing = !ready && document.status !== 'failed';
+  const redFlags = document.extractedClauses?.redFlags || [];
+  const highRisk = redFlags.some((flag) => flag.severity === 'high');
 
   return (
-    <div className="space-y-6 animate-fadeIn">
-      {/* Back button */}
-      <button
-        onClick={() => navigate('/documents')}
-        className="flex items-center gap-2 text-sm text-mocha-700 hover:text-warm-900 transition-colors group"
-      >
-        <ArrowLeft size={16} className="group-hover:-translate-x-0.5 transition-transform" />
-        Back to Documents
-      </button>
-
-      {/* Header */}
-      <div className="glass p-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="glass-soft !rounded-xl p-3">
-              <FileText size={24} strokeWidth={1.7} className="text-gold-600" />
-            </div>
-            <div>
-              <h1 className="font-display text-2xl font-semibold text-warm-900">
-                {document.originalName || document.name}
-              </h1>
-              <div className="flex flex-wrap items-center gap-2 mt-2">
-                {document.docType && <Badge docType={document.docType} />}
-                <Badge status={document.status} />
-                {document.createdAt && (
-                  <span className="flex items-center gap-1 text-xs text-mocha-600">
-                    <Clock size={12} />
-                    {formatDistanceToNow(new Date(document.createdAt), { addSuffix: true })}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
+    <div className="space-y-5">
+      <Link to="/documents" className="editorial-kicker inline-flex items-center gap-2 text-cobalt-700 underline-offset-2 hover:underline"><ArrowLeft size={15} aria-hidden="true" /> Back to the Archive</Link>
+      <DeskHeader edition="Case File / Exhibit" title={name}>
+        <div className="flex flex-wrap gap-2">
+          {document.docType && <Badge docType={document.docType} />}
+          <Badge status={processing ? 'processing' : document.status} />
+          {redFlags.length > 0 && (
+            <Badge color={highRisk ? 'press' : 'ochre'}>{redFlags.length} {redFlags.length === 1 ? 'Risk Flag' : 'Risk Flags'}</Badge>
+          )}
         </div>
-
-        {isProcessing && (
-          <div className="mt-4 pt-4 border-t border-white/45">
-            <ProcessingStatus documentId={document._id} />
-          </div>
-        )}
+      </DeskHeader>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="editorial-kicker text-ink-600">Filed {formatDate(document.createdAt)}{document.fileSize != null && ` · ${formatFileSize(document.fileSize)}`}</p>
+        <div className="flex flex-wrap gap-2">
+          {ready && (
+            <>
+              <Button type="button" variant="press" size="sm" icon={MessageSquare} onClick={() => setActiveTab('ask')}>Ask about this doc</Button>
+              <Link to={`/compare?document=${encodeURIComponent(document._id)}`} className="editorial-chip"><GitCompare size={14} aria-hidden="true" /> Compare</Link>
+            </>
+          )}
+          <Button type="button" variant="danger" size="sm" icon={Trash2} onClick={() => setShowDelete(true)}>Delete</Button>
+        </div>
       </div>
 
-      {/* Tabs */}
-      {!isProcessing && (
+      {processing ? <div className="broadsheet-card p-4"><ProcessingStatus documentId={document._id} /></div> : (
         <>
-          <div className="glass-soft flex gap-1.5 !rounded-full p-1.5 w-fit">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`
-                  flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-medium
-                  transition-all duration-200
-                  ${activeTab === tab.id
-                    ? 'btn-primary-glass'
-                    : 'text-mocha-700 hover:text-warm-900 hover:bg-white/50'
-                  }
-                `}
-              >
-                <tab.icon size={16} />
-                <span className="hidden sm:inline">{tab.label}</span>
-              </button>
+          <div role="group" aria-label="Case file sections" className="flex flex-wrap gap-2 border-b border-ink-900 pb-3">
+            {tabs.filter((tab) => ready || tab.id !== 'ask').map(({ id: tabId, label, icon: Icon }) => (
+              <button key={tabId} type="button" aria-pressed={activeTab === tabId} onClick={() => setActiveTab(tabId)} className="editorial-chip"><Icon size={15} aria-hidden="true" />{label}</button>
             ))}
           </div>
-
-          {/* Tab content */}
-          <div>
-            {activeTab === 'summary' && <SummaryTab document={document} />}
-            {activeTab === 'clauses' && <ClausesTab document={document} />}
-            {activeTab === 'redflags' && <RedFlagsTab document={document} />}
-            {activeTab === 'ask' && <AskTab documentId={document._id} />}
-          </div>
+          {activeTab === 'summary' && <SummaryTab document={document} />}
+          {activeTab === 'clauses' && <ClausesTab document={document} />}
+          {activeTab === 'redflags' && <RedFlagsTab redFlags={redFlags} />}
+          {ready && activeTab === 'ask' && <AskTab documentId={document._id} />}
         </>
       )}
+      <Modal isOpen={showDelete} onClose={() => setShowDelete(false)} title="Delete Document" size="sm">
+        <p className="font-serif text-lg">Delete <strong>{name}</strong>? This cannot be undone.</p>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={() => setShowDelete(false)}>Cancel</Button>
+          <Button type="button" variant="danger" size="sm" loading={deleteMutation.isPending} onClick={() => deleteMutation.mutate(document._id, { onSuccess: () => navigate('/documents') })}>Delete Document</Button>
+        </div>
+      </Modal>
     </div>
   );
 }
