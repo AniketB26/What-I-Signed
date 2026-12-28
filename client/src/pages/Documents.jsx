@@ -22,6 +22,11 @@ export default function Documents() {
   const documents = data?.data?.documents || data?.documents || (Array.isArray(data) ? data : []);
   const { total = documents.length, pages = 1 } = data?.data?.pagination || {};
   const hasFilters = Boolean(search.trim() || docType || status);
+
+  const clampedPages = Math.max(1, pages);
+  if (!isLoading && !error && data && page > clampedPages) {
+    setPage(clampedPages);
+  }
   const clear = () => {
     setSearch('');
     setDocType('');
