@@ -93,6 +93,19 @@ test('BM25 boosts adjacent phrases and exact identifiers without matching numeri
   assert.equal(exact[0].score, 1.1 * Math.log(2));
 });
 
+test('BM25 matches equivalent whole currency amounts in either direction', () => {
+  const corpus = [
+    chunk('decimal', 'The fee is $1,500.00.'),
+    chunk('whole', 'The fee is $1,500.'),
+    chunk('fractional', 'The fee is $1,500.50.'),
+  ];
+  for (const query of ['$1,500', '$1,500.00']) {
+    const ids = scoreChunksBM25(query, corpus).map(({ pineconeId }) => pineconeId);
+    assert.deepEqual(ids.sort(), ['decimal', 'whole']);
+  }
+  assert.deepEqual(tokenize('1500.00 $1500.50 14.0(a)'), ['1500', '$1500.50', '14.0(a)']);
+});
+
 test('BM25 preserves nested subsection IDs and excludes shorter sibling subsections', () => {
   assert.deepEqual(tokenize('§14.2(a), §3(b), and §14.2(a)(i)'), ['14.2(a)', '3(b)', '14.2(a)(i)']);
   const results = scoreChunksBM25('14.2(a)', [
