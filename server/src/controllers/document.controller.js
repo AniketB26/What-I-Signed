@@ -270,6 +270,7 @@ export const getDocumentStatus = asyncHandler(async (req, res) => {
   // Poll every 2 seconds while processing
   const interval = setInterval(async () => {
     try {
+      await Document.failStaleProcessing(userId);
       const currentDoc = await Document.findOne({ _id: req.params.id, userId });
 
       if (!currentDoc) {
