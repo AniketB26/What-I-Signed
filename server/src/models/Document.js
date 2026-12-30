@@ -234,6 +234,26 @@ const Document = {
     }
     return map;
   },
+
+  async failStaleProcessing(userId, maxAgeMs = 5 * 60 * 1000) {
+    if (!userId) return 0;
+    const db = await getDb();
+    const now = new Date();
+    const cutoffIso = new Date(now.getTime() - maxAgeMs).toISOString();
+    const placeholders = PROCESSING_STATUSES.map(() => '?').join(', ');
+
+    const result = await db.execute({
+      sql: `UPDATE documents
+            SET status = 'failed',
+                error_message = COALESCE(error_message, 'Document processing timed out. Please re-upload.'),
+                updated_at = ?
+            WHERE user_id = ?
+              AND status IN (${placeholders})
+              AND updated_at < ?`,
+      args: [now.toISOString(), String(userId), ...PROCESSING_STATUSES, cutoffIso],
+    });
+    return Number(result.rowsAffected ?? 0);
+  },
 };
 
 export default Document;

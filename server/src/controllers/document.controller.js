@@ -38,6 +38,8 @@ export const listDocuments = asyncHandler(async (req, res) => {
   const pageNum = Math.max(1, parseInt(page, 10) || 1);
   const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
 
+  await Document.failStaleProcessing(userId);
+
   const { documents, total } = await Document.list({
     userId,
     docType,
@@ -162,6 +164,7 @@ export const uploadDocument = asyncHandler(async (req, res) => {
  */
 export const getDocument = asyncHandler(async (req, res) => {
   const userId = req.user._id;
+  await Document.failStaleProcessing(userId);
   const doc = await Document.findOne({ _id: req.params.id, userId });
 
   if (!doc) {
@@ -227,6 +230,8 @@ export const deleteDocument = asyncHandler(async (req, res) => {
  */
 export const getDocumentStatus = asyncHandler(async (req, res) => {
   const userId = req.user._id;
+
+  await Document.failStaleProcessing(userId);
 
   // Verify ownership
   const doc = await Document.findOne({ _id: req.params.id, userId });

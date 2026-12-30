@@ -251,4 +251,29 @@ test('end-to-end auth, documents, chunks, alerts, dashboard, and cron work on lo
   assert.equal(remainingChunks.length, 0);
   const updatedUser = await User.findById(user.id);
   assert.equal(updatedUser.docCount, 0);
+
+  // Stale interrupted processing documents transition to failed on read
+  const stuckDoc = await Document.create({
+    userId: user.id,
+    originalName: 'Interrupted Upload.pdf',
+    fileUrl: 'https://example.com/stuck.pdf',
+    filePublicId: 'wdis/test/stuck',
+    fileType: 'pdf',
+    status: 'extracting',
+    processingProgress: 15,
+  });
+  const db = await getDb();
+  const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  await db.execute({
+    sql: 'UPDATE documents SET updated_at = ? WHERE id = ?',
+    args: [tenMinutesAgo, stuckDoc._id],
+  });
+
+  const stuckRes = await fetch(`${srv.baseUrl}/api/documents/${stuckDoc._id}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  assert.equal(stuckRes.status, 200);
+  const stuckJson = await stuckRes.json();
+  assert.equal(stuckJson.data.document.status, 'failed');
+  assert.match(stuckJson.data.document.errorMessage, /timed out/i);
 });
