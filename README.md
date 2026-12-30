@@ -750,7 +750,7 @@ A healthy register returns `{"success":true,...}` with an `accessToken`.
 
 ## 🔑 Environment Variables
 
-Create `server/.env` with the following variables:
+Create `server/.env` for local development (or set these in Vercel Project Settings for production):
 
 ```env
 # ── Server ─────────────────────────────────
@@ -758,8 +758,10 @@ NODE_ENV=development
 PORT=5000
 CLIENT_URL=http://localhost:5173
 
-# ── MongoDB ────────────────────────────────
-MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/<dbname>?retryWrites=true&w=majority&appName=Cluster0&tls=true
+# ── Database (Turso in production / local SQLite in dev) ──
+# Leave unset locally to auto-create server/data/whatisigned.db via libSQL.
+TURSO_DATABASE_URL=libsql://<your-db>-<org>.turso.io
+TURSO_AUTH_TOKEN=<turso-auth-token>
 
 # ── Pinecone (Vector Database) ─────────────
 PINECONE_API_KEY=pcsk_...
@@ -768,6 +770,9 @@ PINECONE_INDEX=wdis-documents
 # ── JWT Authentication ─────────────────────
 JWT_SECRET=<random-64-char-hex>
 JWT_REFRESH_SECRET=<different-random-64-char-hex>
+
+# ── Vercel Cron ────────────────────────────
+CRON_SECRET=<random-64-char-hex>
 
 # ── Cloudinary (File Storage) ──────────────
 CLOUDINARY_CLOUD_NAME=<cloud-name>
@@ -783,96 +788,56 @@ GROQ_API_KEY=gsk_...
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `MONGODB_URI` | ✅ | Connection string. Atlas (`mongodb+srv://…`) or local (`mongodb://…`). TLS is enabled automatically for `+srv` and left off otherwise, so both work unchanged. |
+| `TURSO_DATABASE_URL` | ✅ (Vercel) | Turso libSQL URL (`libsql://...` or `https://...`). Leave unset locally for automatic SQLite fallback (`server/data/whatisigned.db`). |
+| `TURSO_AUTH_TOKEN` | ✅ (Vercel) | Turso database auth token. Required whenever `TURSO_DATABASE_URL` or `VERCEL` is set. |
+| `DATABASE_PATH` | — | Optional local SQLite file path override (or `:memory:` for tests). Ignored when Turso is active. |
+| `JWT_SECRET` | ✅ | Secret for signing access tokens |
+| `JWT_REFRESH_SECRET` | ✅ | Secret for signing refresh tokens (must differ from `JWT_SECRET`) |
+| `CRON_SECRET` | ✅ (Vercel) | Bearer token used by Vercel Cron to authenticate `/api/cron/alerts` |
 | `PINECONE_API_KEY` | ✅ | Pinecone API key from console.pinecone.io |
 | `PINECONE_INDEX` | ✅ | Index name (default: `wdis-documents`) |
-| `JWT_SECRET` | ✅ | Secret for signing access tokens |
-| `JWT_REFRESH_SECRET` | ✅ | Secret for signing refresh tokens (must differ from JWT_SECRET) |
 | `CLOUDINARY_CLOUD_NAME` | ✅ | From Cloudinary dashboard |
 | `CLOUDINARY_API_KEY` | ✅ | From Cloudinary dashboard |
 | `CLOUDINARY_API_SECRET` | ✅ | From Cloudinary dashboard |
 | `GEMINI_API_KEY` | ✅ | From Google AI Studio |
 | `GROQ_API_KEY` | ⚠️ | Recommended — fallback when Gemini is rate-limited |
-| `CLIENT_URL` | ✅ | Origin(s) allowed to call the API with credentials. Comma-separate for multiple. |
-| `COOKIE_SAMESITE` | — | `Lax` (default). Use `None` only when the SPA and API are on different sites; implies `Secure`. |
+| `CLIENT_URL` | — | Origin(s) allowed to call the API with credentials. Comma-separate for multiple. Same-origin and `VERCEL_URL` are allowed automatically on Vercel. |
+| `COOKIE_SAMESITE` | — | `Lax` (default, ideal for same-origin Vercel hosting). Use `None` only when SPA and API are on different sites. |
 | `COOKIE_DOMAIN` | — | Set to share the refresh cookie across subdomains, e.g. `.yourdomain.com`. |
-| `TRUST_PROXY_HOPS` | — | Proxy hops in front of the API (default `1`). Needed for correct client IPs behind nginx or a PaaS router. |
-| `MONGODB_TLS_ALLOW_INVALID_CERTS` | — | Disables TLS certificate verification. Local workaround for the Node 22 + Atlas + Windows issue — **never enable in production**. |
+| `TRUST_PROXY_HOPS` | — | Proxy hops in front of the API (default `1`). |
 | `SENDGRID_API_KEY` / `FROM_EMAIL` | — | Only needed for email alert delivery. |
-
-Docker Compose additionally reads `MONGO_ROOT_USER`, `MONGO_ROOT_PASSWORD`,
-`MONGO_DB`, `MONGO_PORT` and `CLIENT_PORT` from the root `.env`.
 
 ---
 
 ## 🌐 Deployment
 
-The repository ships production-ready images: the API runs as a non-root user on
-Node 22 slim with a `/api/health` probe and graceful SIGTERM shutdown, and the
-front end is a static Vite build served by nginx.
+### Vercel Hobby + Turso (recommended, free tier)
 
-### Single host (Docker Compose)
+Both the React SPA (`client/dist`) and the Express API (`api/index.js`) deploy together in a single Vercel project, sharing one origin (same-origin cookies, no CORS split) and backed by Turso (libSQL).
+
+**1. Create a Turso database**
 
 ```bash
-git clone https://github.com/AniketB26/What-I-Signed.git
-cd What-I-Signed
-cp .env.example .env          # fill in secrets and real API keys
-docker compose up -d --build
+turso db create what-i-signed
+turso db show what-i-signed --url
+turso db tokens create what-i-signed
 ```
 
-Put a TLS terminator (Caddy, Traefik, or nginx with certbot) in front of port
-`8080` and point it at your domain. Then set in `.env`:
+The schema in `server/src/db/migration.sql` is applied automatically on first connection (or you can run `turso db shell what-i-signed < server/src/db/migration.sql` ahead of time).
 
-```env
-NODE_ENV=production
-CLIENT_URL=https://yourdomain.com
-```
+**2. Deploy to Vercel**
 
-### Split hosting (Vercel frontend + Render API)
+Import `AniketB26/What-I-Signed` in Vercel, leave **Root Directory** empty (the root `vercel.json` builds `client/dist`, routes `/api/*` to `api/index.js`, and schedules the daily `/api/cron/alerts` cron), and set the environment variables listed above (`TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `CRON_SECRET`, `PINECONE_API_KEY`, `PINECONE_INDEX`, `CLOUDINARY_*`, `GEMINI_API_KEY`, `GROQ_API_KEY`). Leave `VITE_API_URL` empty so the SPA calls `/api` on the same origin.
 
-This is the supported production layout. The SPA is a static Vite build on
-Vercel; the Express API, Agenda worker, and `/api/health` probe run as a
-Docker web service on Render. Cookies are cross-site, so they must be
-`SameSite=None; Secure`.
-
-**1. Render (API)** — after `render.yaml` is on `main`, open
-[Apply Blueprint](https://dashboard.render.com/blueprint/new?repo=https://github.com/AniketB26/What-I-Signed)
-and fill in the prompted secrets. Use Atlas for MongoDB (allow Render's outbound
-IPs, or `0.0.0.0/0` if you accept that trade-off). Set:
-
-```env
-NODE_ENV=production
-CLIENT_URL=https://<your-vercel-app>.vercel.app
-COOKIE_SAMESITE=None
-MONGODB_URI=<Atlas SRV string>
-```
-
-Health check path is `/api/health`. Copy the public `https://….onrender.com`
-URL.
-
-**2. Vercel (SPA)** — import `AniketB26/What-I-Signed`, leave the **Root
-Directory empty** (the repo-root `vercel.json` builds the `client` workspace).
-Add:
-
-```env
-VITE_API_URL=https://<your-api>.onrender.com
-```
-
-No trailing slash. Redeploy after the first Render URL is known. Then paste
-the Vercel origin into Render's `CLIENT_URL` (comma-separate preview origins
-if you need them) and redeploy the API.
-
-Both origins must be HTTPS. Point Atlas Network Access at Render, and create a
-Pinecone index named `wdis-documents` (768 dimensions, cosine).
+> **Note:** Vercel Hobby serverless functions enforce a 4.5 MB request body limit on uploads and a 60s function timeout (`maxDuration: 60` in `vercel.json`). Document processing runs inline during `POST /api/documents/upload` on Vercel so serverless execution never drops background jobs.
 
 ### Pre-deploy checklist
 
-- [ ] `JWT_SECRET` and `JWT_REFRESH_SECRET` are fresh 64-char random hex values, different from each other
-- [ ] `MONGODB_TLS_ALLOW_INVALID_CERTS` is unset or `false`
-- [ ] `CLIENT_URL` exactly matches the browser's origin (scheme included — no trailing slash)
-- [ ] MongoDB is reachable from the API host (Atlas IP allowlist covers it)
+- [ ] `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set in Vercel Project Settings
+- [ ] `JWT_SECRET`, `JWT_REFRESH_SECRET`, and `CRON_SECRET` are fresh 64-char random hex values, different from each other
+- [ ] `VITE_API_URL` is empty (same-origin `/api` rewrite)
 - [ ] Pinecone index exists with 768 dimensions and cosine metric
-- [ ] `NODE_ENV=production`
+- [ ] Cloudinary and Gemini/Groq API keys are configured
 - [ ] No `.env` file is committed — `git check-ignore .env` should print `.env`
 
 ---

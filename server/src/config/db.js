@@ -1,59 +1,97 @@
-import mongoose from 'mongoose';
+import crypto from 'node:crypto';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import logger from '../utils/logger.js';
 
-/**
- * Connect to MongoDB using Mongoose.
- *
- * Atlas (`mongodb+srv://`) always speaks TLS, while a local or containerised
- * mongod does not — forcing `tls: true` on the latter makes the handshake fail,
- * so the option is derived from the connection string instead of hardcoded.
- *
- * `MONGODB_TLS_ALLOW_INVALID_CERTS=true` is an escape hatch for the Node 22 +
- * Atlas + Windows certificate issue. It disables certificate validation, so it
- * must stay opt-in and must never be set in production.
- *
- * @returns {Promise<void>}
- */
-const connectDB = async () => {
-  const uri = process.env.MONGODB_URI;
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const MIGRATION_PATH = join(__dirname, '..', 'db', 'migration.sql');
+const DEFAULT_LOCAL_DB_PATH = resolve(__dirname, '..', '..', 'data', 'whatisigned.db');
 
-  if (!uri) {
-    logger.error('MONGODB_URI is not set. Copy .env.example to server/.env and fill it in.');
-    process.exit(1);
-  }
+let clientInstance = null;
+let initPromise = null;
 
-  const isSrv = uri.startsWith('mongodb+srv://');
-  const allowInvalidCerts = process.env.MONGODB_TLS_ALLOW_INVALID_CERTS === 'true';
+export const generateId = () => crypto.randomBytes(12).toString('hex');
 
-  if (allowInvalidCerts && process.env.NODE_ENV === 'production') {
-    logger.warn(
-      'MONGODB_TLS_ALLOW_INVALID_CERTS is enabled in production — TLS certificates are NOT being verified.'
-    );
-  }
+export const usesTurso = () =>
+  Boolean(process.env.VERCEL || process.env.TURSO_DATABASE_URL || process.env.TURSO_AUTH_TOKEN);
 
-  const options = {
-    serverSelectionTimeoutMS: Number(process.env.MONGODB_TIMEOUT_MS) || 10000,
-    ...(isSrv ? { tls: true } : {}),
-    ...(allowInvalidCerts ? { tlsAllowInvalidCertificates: true } : {}),
-  };
-
-  try {
-    const conn = await mongoose.connect(uri, options);
-    logger.info(`MongoDB connected: ${conn.connection.host}`);
-  } catch (error) {
-    logger.error(`MongoDB connection error: ${error.message}`);
-
-    // The most common failure is an Atlas cluster that no longer exists, which
-    // surfaces as an SRV lookup miss rather than anything auth-related.
-    if (error.message.includes('querySrv ENOTFOUND')) {
-      logger.error(
-        'The Atlas cluster hostname did not resolve. The cluster was most likely deleted, ' +
-          'or MONGODB_URI is wrong. Create a new cluster and update MONGODB_URI, ' +
-          'or run `docker compose up` to use the bundled MongoDB.'
-      );
+const createDatabaseClient = async () => {
+  if (usesTurso()) {
+    const url = process.env.TURSO_DATABASE_URL?.trim();
+    const authToken = process.env.TURSO_AUTH_TOKEN?.trim();
+    if (!url || !authToken) {
+      throw new Error('Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN for hosted Turso storage.');
     }
 
-    process.exit(1);
+    const { createClient } = await import('@libsql/client/web');
+    const client = createClient({ url, authToken });
+    const migrationSql = readFileSync(MIGRATION_PATH, 'utf8');
+    await client.executeMultiple(migrationSql);
+    logger.info('Turso database connected');
+    return client;
+  }
+
+  const configuredPath = process.env.DATABASE_PATH?.trim();
+  const isMemory = configuredPath === ':memory:';
+  const dbPath = isMemory ? ':memory:' : resolve(configuredPath || DEFAULT_LOCAL_DB_PATH);
+
+  if (!isMemory) {
+    mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
+  }
+
+  const { createClient } = await import('@libsql/client');
+  const client = createClient({
+    url: isMemory ? ':memory:' : pathToFileURL(dbPath).href,
+  });
+
+  await client.execute('PRAGMA foreign_keys = ON');
+  if (!isMemory) {
+    await client.execute('PRAGMA journal_mode = WAL');
+  }
+
+  const migrationSql = readFileSync(MIGRATION_PATH, 'utf8');
+  await client.executeMultiple(migrationSql);
+  logger.info(`Local SQLite/libSQL database connected: ${dbPath}`);
+  return client;
+};
+
+/**
+ * Return the initialized libSQL client (Turso in hosted environments, local SQLite in dev/tests).
+ * @returns {Promise<import('@libsql/client').Client>}
+ */
+export const getDb = async () => {
+  if (clientInstance) return clientInstance;
+  if (!initPromise) {
+    initPromise = createDatabaseClient()
+      .then((client) => {
+        clientInstance = client;
+        return client;
+      })
+      .catch((err) => {
+        initPromise = null;
+        throw err;
+      });
+  }
+  return initPromise;
+};
+
+/**
+ * Eagerly connect and run schema migrations (used on local server startup).
+ */
+export const connectDB = async () => {
+  await getDb();
+};
+
+/**
+ * Close the database client and clear cached state (graceful shutdown / tests).
+ */
+export const closeDB = async () => {
+  const client = clientInstance;
+  clientInstance = null;
+  initPromise = null;
+  if (client && typeof client.close === 'function') {
+    await client.close();
   }
 };
 

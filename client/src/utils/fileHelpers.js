@@ -10,9 +10,15 @@ export const ACCEPTED_MIME_TYPES = {
 };
 
 /**
- * Maximum file size in bytes (20MB)
+ * Maximum file size in MB (4 MB default to fit within Vercel Hobby's 4.5 MB request body limit)
  */
-export const MAX_FILE_SIZE = 20 * 1024 * 1024;
+const parsedMaxMb = Number(import.meta.env?.VITE_MAX_UPLOAD_MB);
+export const MAX_FILE_SIZE_MB = Number.isFinite(parsedMaxMb) && parsedMaxMb > 0 ? parsedMaxMb : 4;
+
+/**
+ * Maximum file size in bytes
+ */
+export const MAX_FILE_SIZE = Math.max(1, Math.floor(MAX_FILE_SIZE_MB * 1024 * 1024));
 
 /**
  * Get file type category from MIME type
@@ -59,7 +65,7 @@ export const validateFile = (file) => {
   if (!file) return { valid: false, error: 'No file selected' };
 
   if (file.size > MAX_FILE_SIZE) {
-    return { valid: false, error: `File size exceeds 20MB limit (${(file.size / 1024 / 1024).toFixed(1)}MB)` };
+    return { valid: false, error: `File size exceeds ${MAX_FILE_SIZE_MB}MB limit (${(file.size / 1024 / 1024).toFixed(1)}MB)` };
   }
 
   const acceptedTypes = Object.keys(ACCEPTED_MIME_TYPES);

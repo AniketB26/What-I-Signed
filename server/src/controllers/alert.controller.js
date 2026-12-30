@@ -11,15 +11,12 @@ export const listAlerts = asyncHandler(async (req, res) => {
   const userId = req.user._id;
   const { type, severity, dismissed } = req.query;
 
-  const filter = { userId };
-  if (type) filter.alertType = type;
-  if (severity) filter.severity = severity;
-  if (dismissed !== undefined) filter.dismissed = dismissed === 'true';
-
-  const alerts = await Alert.find(filter)
-    .populate('documentId', 'originalName docType')
-    .sort({ dueDate: 1 })
-    .lean();
+  const alerts = await Alert.listByUser({
+    userId,
+    alertType: type,
+    severity,
+    dismissed: dismissed !== undefined ? dismissed === 'true' : undefined,
+  });
 
   res.json({
     success: true,
@@ -38,8 +35,7 @@ export const dismissAlert = asyncHandler(async (req, res) => {
 
   const alert = await Alert.findOneAndUpdate(
     { _id: req.params.id, userId },
-    { dismissed: true },
-    { new: true }
+    { dismissed: true }
   );
 
   if (!alert) {
@@ -73,8 +69,7 @@ export const snoozeAlert = asyncHandler(async (req, res) => {
 
   const alert = await Alert.findOneAndUpdate(
     { _id: req.params.id, userId },
-    { snoozedUntil },
-    { new: true }
+    { snoozedUntil }
   );
 
   if (!alert) {

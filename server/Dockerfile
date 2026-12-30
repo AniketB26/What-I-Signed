@@ -35,8 +35,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY server ./server
 
-# Writable location for tesseract.js language data and multer temp files.
-RUN mkdir -p /app/server/tmp && chown -R node:node /app
+# Writable locations for local SQLite data, tesseract.js language data, and temp files.
+RUN mkdir -p /app/server/tmp /app/server/data && chown -R node:node /app
 
 USER node
 
