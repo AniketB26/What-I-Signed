@@ -214,7 +214,12 @@ test('end-to-end auth, documents, chunks, alerts, dashboard, and cron work on lo
   assert.equal(alertsJson.data.alerts[0].documentId._id, doc._id);
   assert.equal(alertsJson.data.alerts[0].documentId.originalName, 'Apartment Lease 2026.pdf');
 
-  // Cron endpoint rejects unauthorized requests and processes due alerts when authorized
+  // Cron endpoint fails closed when CRON_SECRET is unset, rejects unauthorized requests, and processes due alerts when authorized
+  delete process.env.CRON_SECRET;
+  const unsetCron = await fetch(`${srv.baseUrl}/api/cron/alerts`);
+  assert.equal(unsetCron.status, 503);
+  process.env.CRON_SECRET = 'test-cron-secret';
+
   const unauthCron = await fetch(`${srv.baseUrl}/api/cron/alerts`);
   assert.equal(unauthCron.status, 401);
 

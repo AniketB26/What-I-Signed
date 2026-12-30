@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -90,20 +91,21 @@ app.get('/api/health', (_req, res) => {
 app.get('/api/cron/alerts', async (req, res, next) => {
   try {
     const cronSecret = process.env.CRON_SECRET?.trim();
-    if (cronSecret) {
-      const authHeader = req.headers.authorization || '';
-      if (authHeader !== `Bearer ${cronSecret}`) {
-        return res.status(401).json({
-          success: false,
-          data: null,
-          message: 'Unauthorized cron request',
-        });
-      }
-    } else if (process.env.VERCEL || process.env.NODE_ENV === 'production') {
+    if (!cronSecret) {
       return res.status(503).json({
         success: false,
         data: null,
         message: 'CRON_SECRET is not configured',
+      });
+    }
+
+    const expected = Buffer.from(`Bearer ${cronSecret}`);
+    const provided = Buffer.from(req.headers.authorization || '');
+    if (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {
+      return res.status(401).json({
+        success: false,
+        data: null,
+        message: 'Unauthorized cron request',
       });
     }
 
