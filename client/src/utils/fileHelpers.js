@@ -18,7 +18,7 @@ export const MAX_FILE_SIZE_MB = Number.isFinite(parsedMaxMb) && parsedMaxMb > 0 
 /**
  * Maximum file size in bytes
  */
-export const MAX_FILE_SIZE = MAX_FILE_SIZE_MB * 1024 * 1024;
+export const MAX_FILE_SIZE = Math.max(1, Math.floor(MAX_FILE_SIZE_MB * 1024 * 1024));
 
 /**
  * Get file type category from MIME type
