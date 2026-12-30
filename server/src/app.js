@@ -7,6 +7,7 @@ import morgan from 'morgan';
 import logger from './utils/logger.js';
 import { usesTurso } from './config/db.js';
 import { runAlertCheck } from './jobs/alert.job.js';
+import { MAX_FILE_SIZE_MB } from './middleware/upload.middleware.js';
 import { generalLimiter } from './middleware/rateLimit.middleware.js';
 
 // Route imports
@@ -143,7 +144,7 @@ app.use((err, _req, res, _next) => {
     return res.status(413).json({
       success: false,
       data: null,
-      message: 'File too large. Maximum size is 20MB.',
+      message: `File too large. Maximum size is ${MAX_FILE_SIZE_MB}MB.`,
     });
   }
 

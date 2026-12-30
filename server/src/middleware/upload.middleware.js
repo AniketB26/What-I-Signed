@@ -8,7 +8,9 @@ const ALLOWED_MIMES = [
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ];
 
-const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20 MB
+const parsedMaxMb = Number(process.env.MAX_UPLOAD_MB);
+export const MAX_FILE_SIZE_MB = Number.isFinite(parsedMaxMb) && parsedMaxMb > 0 ? parsedMaxMb : 4;
+export const MAX_FILE_SIZE = MAX_FILE_SIZE_MB * 1024 * 1024;
 
 const storage = multer.memoryStorage();
 

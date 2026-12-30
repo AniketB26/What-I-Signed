@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { Upload, FileText, X } from 'lucide-react';
 import { useUploadDocument } from '../../hooks/useDocuments';
+import { MAX_FILE_SIZE, MAX_FILE_SIZE_MB } from '../../utils/fileHelpers';
 import { formatFileSize } from '../../utils/formatDate';
 import Button from '../ui/Button';
 
@@ -28,7 +29,7 @@ export default function UploadZone() {
       'image/webp': ['.webp'],
     },
     multiple: false,
-    maxSize: 20 * 1024 * 1024,
+    maxSize: MAX_FILE_SIZE,
     disabled: isUploading,
   });
 
@@ -55,10 +56,10 @@ export default function UploadZone() {
         <p className="editorial-kicker text-press-700">Filing Desk</p>
         <h2 id="filing-desk-heading" className="mt-1 font-display text-2xl font-black">Submit Document</h2>
         <p className="mt-2 font-serif text-lg">{isDragActive ? 'Drop your document here' : <>Drag a file here or <span className="underline underline-offset-2">browse files</span>.</>}</p>
-        <p className="mt-2 font-mono text-[10px] uppercase tracking-wider text-ink-700">PDF, DOCX, JPEG, PNG, WebP · Max 20 MB</p>
+        <p className="mt-2 font-mono text-[10px] uppercase tracking-wider text-ink-700">PDF, DOCX, JPEG, PNG, WebP · Max {MAX_FILE_SIZE_MB} MB</p>
       </div>
       {fileRejections.length > 0 && (
-        <p role="alert" className="border border-press-700 bg-press-50 p-3 text-sm text-press-700">Choose one supported file no larger than 20 MB.</p>
+        <p role="alert" className="border border-press-700 bg-press-50 p-3 text-sm text-press-700">Choose one supported file no larger than {MAX_FILE_SIZE_MB} MB.</p>
       )}
       {selectedFile && (
         <div className="broadsheet-card space-y-3 p-4">
