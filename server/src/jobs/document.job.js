@@ -1,7 +1,8 @@
-import crypto from 'crypto';
+import crypto from 'node:crypto';
 import Document from '../models/Document.js';
 import Chunk from '../models/Chunk.js';
 import Alert from '../models/Alert.js';
+import User from '../models/User.js';
 import { extractFromPdf } from '../services/extraction/pdf.extractor.js';
 import { extractWithOCR } from '../services/extraction/ocr.extractor.js';
 import { extractFromDocx } from '../services/extraction/docx.extractor.js';
@@ -77,7 +78,7 @@ const createAlerts = async (clauses, documentId, userId, docName) => {
 
   // Notice period deadline
   if (clauses.noticePeriod && clauses.endDate) {
-    const noticeDays = parseInt(clauses.noticePeriod) || 30;
+    const noticeDays = parseInt(clauses.noticePeriod, 10) || 30;
     const noticeDeadline = new Date(clauses.endDate);
     noticeDeadline.setDate(noticeDeadline.getDate() - noticeDays);
     alerts.push({
@@ -113,133 +114,129 @@ const createAlerts = async (clauses, documentId, userId, docName) => {
 };
 
 /**
- * Define the 'process-document' job on the Agenda instance.
- * @param {import('agenda').Agenda} agenda - Agenda instance
+ * Run the full document processing pipeline for a single document.
+ * Runs inline on serverless (Vercel) and asynchronously in local dev.
+ * @param {string} documentId
+ * @returns {Promise<void>}
  */
-export const defineDocumentJob = (agenda) => {
-  agenda.define('process-document', async (job) => {
-    const { documentId } = job.attrs.data;
-
-    let doc;
-    try {
-      doc = await Document.findById(documentId);
-      if (!doc) {
-        throw new Error(`Document ${documentId} not found`);
-      }
-
-      // Step 1: Download file
-      await updateProgress(documentId, 'extracting', 5);
-      const buffer = await downloadFile(doc.fileUrl);
-      await updateProgress(documentId, 'extracting', 15);
-
-      // Step 2: Extract text based on file type
-      let extractionResult;
-      switch (doc.fileType) {
-        case 'pdf':
-          extractionResult = await extractFromPdf(buffer);
-          break;
-        case 'image':
-          extractionResult = await extractWithOCR(buffer);
-          break;
-        case 'docx':
-          extractionResult = await extractFromDocx(buffer);
-          break;
-        default:
-          throw new Error(`Unsupported file type: ${doc.fileType}`);
-      }
-
-      const { text: rawText, pageCount } = extractionResult;
-
-      if (!rawText || rawText.trim().length === 0) {
-        throw new Error('No text could be extracted from the document');
-      }
-
-      await updateProgress(documentId, 'extracting', 30);
-
-      // Step 3: Hash check for duplicate detection
-      const rawTextHash = crypto.createHash('sha256').update(rawText).digest('hex');
-      await Document.findByIdAndUpdate(documentId, { rawTextHash, pageCount });
-
-      // Step 4: Chunk text
-      await updateProgress(documentId, 'chunking', 40);
-      const chunks = await chunkText(rawText, pageCount);
-
-      if (chunks.length === 0) {
-        throw new Error('Document produced zero chunks after text splitting');
-      }
-
-      await updateProgress(documentId, 'chunking', 50);
-
-      // Step 5: Generate embeddings
-      await updateProgress(documentId, 'embedding', 55);
-      const chunkTexts = chunks.map((c) => c.text);
-      const embeddings = await generateEmbeddings(chunkTexts);
-      await updateProgress(documentId, 'embedding', 70);
-
-      // Step 6: Upsert vectors to Pinecone
-      const vectorIds = await upsertVectors(chunks, embeddings, {
-        documentId: doc._id.toString(),
-        userId: doc.userId.toString(),
-        docType: doc.docType || 'other',
-        docName: doc.originalName,
-      });
-      await updateProgress(documentId, 'embedding', 75);
-
-      // Step 7: Save chunks to MongoDB
-      const chunkDocs = chunks.map((chunk, idx) => ({
-        documentId: doc._id,
-        userId: doc.userId,
-        text: chunk.text,
-        pineconeId: vectorIds[idx],
-        metadata: {
-          docName: doc.originalName,
-          docType: doc.docType || 'other',
-          pageNumber: chunk.metadata.pageNumber,
-          chunkIndex: chunk.metadata.chunkIndex,
-        },
-      }));
-
-      await Chunk.insertMany(chunkDocs);
-      await updateProgress(documentId, 'analyzing', 80);
-
-      // Step 8: Clause extraction via LLM
-      const clauseResult = await extractClauses(rawText);
-      const { docType, summary, ...extractedClauses } = clauseResult;
-
-      await updateProgress(documentId, 'analyzing', 90);
-
-      // Step 9: Create alerts from extracted clauses
-      await createAlerts(extractedClauses, doc._id, doc.userId, doc.originalName);
-
-      // Step 10: Mark document as ready
-      await Document.findByIdAndUpdate(documentId, {
-        status: 'ready',
-        processingProgress: 100,
-        docType: docType || doc.docType || 'other',
-        summary: summary || '',
-        extractedClauses,
-        chunkCount: chunks.length,
-        processedAt: new Date(),
-      });
-
-      // Update user doc count
-      const User = (await import('../models/User.js')).default;
-      await User.findByIdAndUpdate(doc.userId, { $inc: { docCount: 1 } });
-
-      logger.info(`Document ${documentId} processing complete`, {
-        chunks: chunks.length,
-        docType,
-      });
-    } catch (error) {
-      logger.error(`Document processing failed: ${error.message}`, {
-        documentId,
-        stack: error.stack,
-      });
-
-      await Document.findByIdAndUpdate(documentId, {
-        status: 'failed',
-        errorMessage: error.message,
-      }).catch(() => {});
+export const processDocument = async (documentId) => {
+  try {
+    const doc = await Document.findById(documentId);
+    if (!doc) {
+      throw new Error(`Document ${documentId} not found`);
     }
-  });
+
+    // Step 1: Download file
+    await updateProgress(documentId, 'extracting', 5);
+    const buffer = await downloadFile(doc.fileUrl);
+    await updateProgress(documentId, 'extracting', 15);
+
+    // Step 2: Extract text based on file type
+    let extractionResult;
+    switch (doc.fileType) {
+      case 'pdf':
+        extractionResult = await extractFromPdf(buffer);
+        break;
+      case 'image':
+        extractionResult = await extractWithOCR(buffer);
+        break;
+      case 'docx':
+        extractionResult = await extractFromDocx(buffer);
+        break;
+      default:
+        throw new Error(`Unsupported file type: ${doc.fileType}`);
+    }
+
+    const { text: rawText, pageCount } = extractionResult;
+
+    if (!rawText || rawText.trim().length === 0) {
+      throw new Error('No text could be extracted from the document');
+    }
+
+    await updateProgress(documentId, 'extracting', 30);
+
+    // Step 3: Hash check for duplicate detection
+    const rawTextHash = crypto.createHash('sha256').update(rawText).digest('hex');
+    await Document.findByIdAndUpdate(documentId, { rawTextHash, pageCount });
+
+    // Step 4: Chunk text
+    await updateProgress(documentId, 'chunking', 40);
+    const chunks = await chunkText(rawText, pageCount);
+
+    if (chunks.length === 0) {
+      throw new Error('Document produced zero chunks after text splitting');
+    }
+
+    await updateProgress(documentId, 'chunking', 50);
+
+    // Step 5: Generate embeddings
+    await updateProgress(documentId, 'embedding', 55);
+    const chunkTexts = chunks.map((c) => c.text);
+    const embeddings = await generateEmbeddings(chunkTexts);
+    await updateProgress(documentId, 'embedding', 70);
+
+    // Step 6: Upsert vectors to Pinecone
+    const vectorIds = await upsertVectors(chunks, embeddings, {
+      documentId: doc._id.toString(),
+      userId: doc.userId.toString(),
+      docType: doc.docType || 'other',
+      docName: doc.originalName,
+    });
+    await updateProgress(documentId, 'embedding', 75);
+
+    // Step 7: Save chunks to database
+    const chunkDocs = chunks.map((chunk, idx) => ({
+      documentId: doc._id,
+      userId: doc.userId,
+      text: chunk.text,
+      pineconeId: vectorIds[idx],
+      metadata: {
+        docName: doc.originalName,
+        docType: doc.docType || 'other',
+        pageNumber: chunk.metadata.pageNumber,
+        chunkIndex: chunk.metadata.chunkIndex,
+      },
+    }));
+
+    await Chunk.insertMany(chunkDocs);
+    await updateProgress(documentId, 'analyzing', 80);
+
+    // Step 8: Clause extraction via LLM
+    const clauseResult = await extractClauses(rawText);
+    const { docType, summary, ...extractedClauses } = clauseResult;
+
+    await updateProgress(documentId, 'analyzing', 90);
+
+    // Step 9: Create alerts from extracted clauses
+    await createAlerts(extractedClauses, doc._id, doc.userId, doc.originalName);
+
+    // Step 10: Mark document as ready
+    await Document.findByIdAndUpdate(documentId, {
+      status: 'ready',
+      processingProgress: 100,
+      docType: docType || doc.docType || 'other',
+      summary: summary || '',
+      extractedClauses,
+      chunkCount: chunks.length,
+      processedAt: new Date(),
+    });
+
+    // Update user doc count
+    await User.findByIdAndUpdate(doc.userId, { $inc: { docCount: 1 } });
+
+    logger.info(`Document ${documentId} processing complete`, {
+      chunks: chunks.length,
+      docType,
+    });
+  } catch (error) {
+    logger.error(`Document processing failed: ${error.message}`, {
+      documentId,
+      stack: error.stack,
+    });
+
+    await Document.findByIdAndUpdate(documentId, {
+      status: 'failed',
+      errorMessage: error.message,
+    }).catch(() => {});
+  }
 };

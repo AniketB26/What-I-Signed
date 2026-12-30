@@ -1,8 +1,6 @@
 import 'dotenv/config';
 import app from './app.js';
-import connectDB from './config/db.js';
-import agenda from './config/agenda.js';
-import { defineDocumentJob } from './jobs/document.job.js';
+import connectDB, { closeDB } from './config/db.js';
 import { startAlertCron } from './jobs/alert.job.js';
 import logger from './utils/logger.js';
 
@@ -10,16 +8,10 @@ const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
   try {
-    // Connect to MongoDB
+    // Initialize Turso or local SQLite/libSQL database and run schema migrations
     await connectDB();
 
-    // Define Agenda jobs and start
-    agenda.database(process.env.MONGODB_URI, 'agendaJobs');
-    defineDocumentJob(agenda);
-    await agenda.start();
-    logger.info('Agenda job processor started');
-
-    // Start alert cron
+    // Start alert cron for long-running Node servers
     startAlertCron();
 
     // Start Express server
@@ -35,18 +27,10 @@ const startServer = async () => {
         logger.info('HTTP server closed');
 
         try {
-          await agenda.stop();
-          logger.info('Agenda stopped');
+          await closeDB();
+          logger.info('Database connection closed');
         } catch (err) {
-          logger.error('Error stopping Agenda', { error: err.message });
-        }
-
-        try {
-          const mongoose = (await import('mongoose')).default;
-          await mongoose.connection.close();
-          logger.info('MongoDB connection closed');
-        } catch (err) {
-          logger.error('Error closing MongoDB', { error: err.message });
+          logger.error('Error closing database', { error: err.message });
         }
 
         process.exit(0);

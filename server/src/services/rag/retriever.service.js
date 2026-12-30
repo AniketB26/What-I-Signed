@@ -19,16 +19,16 @@ const enrichChunks = async (results, userId, hybrid) => {
   const chunkMap = new Map(chunks.map((chunk) => [chunk.pineconeId, chunk]));
   return results.map((result) => {
     if (result.text) return result;
-    const mongoChunk = chunkMap.get(result.id);
+    const storedChunk = chunkMap.get(result.id);
     return {
       ...result,
-      text: mongoChunk?.text ?? result.metadata?.text ?? '',
+      text: storedChunk?.text ?? result.metadata?.text ?? '',
       metadata: {
         ...result.metadata,
-        docName: mongoChunk?.metadata?.docName ?? result.metadata?.docName ?? '',
-        docType: mongoChunk?.metadata?.docType ?? result.metadata?.docType ?? '',
-        pageNumber: mongoChunk?.metadata?.pageNumber ?? result.metadata?.pageNumber,
-        chunkIndex: mongoChunk?.metadata?.chunkIndex ?? result.metadata?.chunkIndex,
+        docName: storedChunk?.metadata?.docName ?? result.metadata?.docName ?? '',
+        docType: storedChunk?.metadata?.docType ?? result.metadata?.docType ?? '',
+        pageNumber: storedChunk?.metadata?.pageNumber ?? result.metadata?.pageNumber,
+        chunkIndex: storedChunk?.metadata?.chunkIndex ?? result.metadata?.chunkIndex,
       },
     };
   });

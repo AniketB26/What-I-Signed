@@ -88,8 +88,8 @@ export const compareDocs = asyncHandler(async (req, res) => {
   const { docIdA, docIdB, topic } = req.body;
 
   const [docA, docB] = await Promise.all([
-    Document.findOne({ _id: docIdA, userId }).lean(),
-    Document.findOne({ _id: docIdB, userId }).lean(),
+    Document.findOne({ _id: docIdA, userId }),
+    Document.findOne({ _id: docIdB, userId }),
   ]);
 
   if (!docA || !docB) {

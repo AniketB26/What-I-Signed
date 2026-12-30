@@ -1,9 +1,10 @@
 import Document from '../models/Document.js';
 import Chunk from '../models/Chunk.js';
 import Alert from '../models/Alert.js';
+import User from '../models/User.js';
 import { uploadToCloudinary, deleteFromCloudinary } from '../services/storage/cloudinary.service.js';
 import { deleteVectorsByDocument } from '../services/vector/pinecone.service.js';
-import agenda from '../config/agenda.js';
+import { processDocument } from '../jobs/document.job.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import logger from '../utils/logger.js';
 
@@ -37,23 +38,14 @@ export const listDocuments = asyncHandler(async (req, res) => {
   const pageNum = Math.max(1, parseInt(page, 10) || 1);
   const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
 
-  const filter = { userId };
-  if (docType) filter.docType = docType;
-  if (status === 'processing') filter.status = { $in: ['queued', 'extracting', 'chunking', 'embedding', 'analyzing'] };
-  else if (status) filter.status = status;
-  if (typeof search === 'string' && search.trim()) {
-    const literal = search.trim().slice(0, 120).replace(/[.*+?^\x24{}()|[\]\\]/g, '\\$&');
-    filter.originalName = { $regex: literal, $options: 'i' };
-  }
-
-  const [documents, total] = await Promise.all([
-    Document.find(filter)
-      .sort({ createdAt: -1 })
-      .skip((pageNum - 1) * limitNum)
-      .limit(limitNum)
-      .lean(),
-    Document.countDocuments(filter),
-  ]);
+  const { documents, total } = await Document.list({
+    userId,
+    docType,
+    status,
+    search,
+    page: pageNum,
+    limit: limitNum,
+  });
 
   res.json({
     success: true,
@@ -79,7 +71,7 @@ export const listDocuments = asyncHandler(async (req, res) => {
 
 /**
  * @route   POST /api/documents/upload
- * @desc    Upload a document, store in Cloudinary, queue processing
+ * @desc    Upload a document, store in Cloudinary, process inline on serverless or async locally
  * @access  Private
  */
 export const uploadDocument = asyncHandler(async (req, res) => {
@@ -109,9 +101,42 @@ export const uploadDocument = asyncHandler(async (req, res) => {
     status: 'queued',
   });
 
-  // Queue processing job
-  await agenda.schedule('in 2 seconds', 'process-document', {
-    documentId: doc._id.toString(),
+  const runInline = Boolean(process.env.VERCEL) || process.env.PROCESS_DOCUMENTS_INLINE === 'true';
+
+  if (runInline) {
+    // On Vercel serverless functions, background work is frozen once the response
+    // finishes, so run the pipeline within the request lifecycle.
+    await processDocument(doc._id);
+    const updatedDoc = await Document.findById(doc._id);
+    const finalStatus = updatedDoc?.status || doc.status;
+
+    logger.info('Document uploaded and processed inline', {
+      documentId: doc._id,
+      userId,
+      originalName: originalname,
+      status: finalStatus,
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        documentId: doc._id,
+        status: finalStatus,
+      },
+      message: finalStatus === 'ready'
+        ? 'Document uploaded and processed'
+        : 'Document uploaded',
+    });
+  }
+
+  // Local / long-running Node server: run asynchronously so SSE streams live progress
+  setImmediate(() => {
+    processDocument(doc._id).catch((err) => {
+      logger.error('Async document processing error', {
+        documentId: doc._id,
+        error: err.message,
+      });
+    });
   });
 
   logger.info('Document uploaded and queued', {
@@ -137,7 +162,7 @@ export const uploadDocument = asyncHandler(async (req, res) => {
  */
 export const getDocument = asyncHandler(async (req, res) => {
   const userId = req.user._id;
-  const doc = await Document.findOne({ _id: req.params.id, userId }).lean();
+  const doc = await Document.findOne({ _id: req.params.id, userId });
 
   if (!doc) {
     return res.status(404).json({
@@ -171,7 +196,7 @@ export const deleteDocument = asyncHandler(async (req, res) => {
     });
   }
 
-  // Delete in parallel: Cloudinary file, Pinecone vectors, MongoDB chunks, alerts
+  // Delete in parallel: Cloudinary file, Pinecone vectors, DB chunks, alerts
   await Promise.all([
     deleteFromCloudinary(doc.filePublicId).catch((err) =>
       logger.warn('Cloudinary delete failed during document deletion', { error: err.message })
@@ -184,9 +209,6 @@ export const deleteDocument = asyncHandler(async (req, res) => {
   ]);
 
   await Document.findByIdAndDelete(doc._id);
-
-  // Decrement user doc count
-  const User = (await import('../models/User.js')).default;
   await User.findByIdAndUpdate(userId, { $inc: { docCount: -1 } });
 
   logger.info('Document deleted', { documentId: doc._id, userId });
@@ -207,7 +229,7 @@ export const getDocumentStatus = asyncHandler(async (req, res) => {
   const userId = req.user._id;
 
   // Verify ownership
-  const doc = await Document.findOne({ _id: req.params.id, userId }).lean();
+  const doc = await Document.findOne({ _id: req.params.id, userId });
   if (!doc) {
     return res.status(404).json({
       success: false,
@@ -228,12 +250,22 @@ export const getDocumentStatus = asyncHandler(async (req, res) => {
     res.write(`data: ${JSON.stringify(data)}\n\n`);
   };
 
-  // Poll every 2 seconds
+  // Send current status immediately (avoids hanging on already-complete docs on serverless)
+  sendEvent({
+    status: doc.status,
+    progress: doc.processingProgress,
+    error: doc.errorMessage || null,
+  });
+
+  if (doc.status === 'ready' || doc.status === 'failed') {
+    res.end();
+    return;
+  }
+
+  // Poll every 2 seconds while processing
   const interval = setInterval(async () => {
     try {
-      const currentDoc = await Document.findOne({ _id: req.params.id, userId })
-        .select('status processingProgress errorMessage')
-        .lean();
+      const currentDoc = await Document.findOne({ _id: req.params.id, userId });
 
       if (!currentDoc) {
         sendEvent({ status: 'failed', progress: 0, error: 'Document not found' });
@@ -276,30 +308,17 @@ export const getDashboardStats = asyncHandler(async (req, res) => {
   const userId = req.user._id;
 
   const [totalDocs, activeAlerts, docsByType] = await Promise.all([
-    Document.countDocuments({ userId }),
-    Alert.countDocuments({ userId, fired: false, dismissed: false }),
-    Document.aggregate([
-      { $match: { userId } },
-      {
-        $group: {
-          _id: '$docType',
-          count: { $sum: 1 },
-        },
-      },
-    ]),
+    Document.countByUser(userId),
+    Alert.countActive(userId),
+    Document.countByDocType(userId),
   ]);
-
-  const docsByTypeMap = {};
-  for (const item of docsByType) {
-    docsByTypeMap[item._id || 'unclassified'] = item.count;
-  }
 
   res.json({
     success: true,
     data: {
       totalDocs,
       activeAlerts,
-      docsByType: docsByTypeMap,
+      docsByType,
     },
     message: 'Dashboard stats retrieved',
   });

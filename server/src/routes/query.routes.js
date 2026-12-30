@@ -17,7 +17,11 @@ const querySchema = z.object({
     .optional(),
 });
 
-const objectId = z.string().regex(/^[a-fA-F0-9]{24}$/, 'Invalid document ID');
+const documentIdSchema = z
+  .string()
+  .min(1, 'Invalid document ID')
+  .max(64, 'Invalid document ID')
+  .regex(/^[a-zA-Z0-9_-]+$/, 'Invalid document ID');
 
 const compareSchema = z
   .object({
@@ -36,8 +40,8 @@ const compareSchema = z
   })
   .pipe(
     z.object({
-      docIdA: objectId,
-      docIdB: objectId,
+      docIdA: documentIdSchema,
+      docIdB: documentIdSchema,
       topic: z.string().min(3).max(500),
     })
   )
